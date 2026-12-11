@@ -1,0 +1,70 @@
+# Protect4 — histórico e contexto mestre
+
+Projeto `Extracao_de_dados_Protect4`: painel do **CONTRATO nº 44/2026 SEGEDAM** (PROTECT4 SERVIÇOS EM TECNOLOGIA DA INFORMAÇÃO LTDA.).
+
+As regras vigentes estão em [`docs/protect4-calculation.md`](../docs/protect4-calculation.md). Este arquivo registra decisões e histórico. Seções anteriores não são reescritas.
+
+---
+
+## 2026-12-11 — criação do projeto e separação A2B × Protect4
+
+### Motivação
+
+- O painel que até 10/12/2026 se chamava "Protect4" (repositório `Extracao_de_dados_A2B`) acompanha o contrato anterior, **CONTRATO nº 34/2020 SEGEDAM**, e passa a ser identificado como **A2B**.
+- O novo painel **Protect4** acompanha o **CONTRATO nº 44/2026 SEGEDAM**, assinado em 10/11/2026.
+- Os dois contratos são da mesma pessoa jurídica (CNPJ 06.266.214/0001-90) e usam o mesmo grupo operacional do SDM, mas são contratos, ciclos e regras distintos.
+- O histórico da A2B continua registrando que aquele painel se chamava Protect4 até esta data.
+
+### Fontes contratuais
+
+- **Edital**: documento e-TCU 081.048.659-9, autenticidade 81048659. Cópia local, não versionada: `Documentos e Relatórios/Protect4/idSisdoc_33725777v2-20 - …010.381-2025-2.pdf`. Lido integralmente; regras em Anexo III (NMS), Tabelas 1 e 2.
+- **Termo de Contrato nº 44/2026**: autenticidade 81370044. Obtido do PNCP (contrato 405/2026, arquivo 1).
+  - Unidade gestora: **Segedam** (item 5); unidade fiscalizadora: **Setid** (item 4).
+  - Vigência de 24 meses a partir da assinatura: 10/11/2026 a 09/11/2028.
+- **Links**: estado de validação em `docs/protect4-calculation.md`, seção 2. Confirmados:
+  - PNCP edital 292/2026;
+  - PNCP contrato 405/2026 e o PDF do contrato;
+  - Contrata TCU 15942 (Contrato 34/2020).
+
+  Não verificado pelo conteúdo: Compras.gov.br. Não localizado: Contrata TCU do 44/2026.
+- Referência "seção 16, Quadro 28" do pedido: não encontrada com esse rótulo. Os valores coincidem com a Tabela 1 do Anexo III.
+
+### Decisões técnicas
+
+- **Grupo.** Mesmo UUID da A2B (`0xCE4FDD26D5053545BF4A11332BB07485`, `Fornecedores - A2B`), por determinação do usuário. Conferido nas consultas A2B e no SDM. Não existe grupo "Protect4".
+- **Segregação temporal.** `@InicioApuracaoProtect4 = 2026-11-25 00:00` (Brasília), porque a vigência máxima do Contrato 34/2020 vai até 24/11/2026. Pendente de confirmação pelo fiscal, junto com o início efetivo da prestação dos serviços.
+- **Ciclo** 25–24, semiaberto. No Power BI, até 12 ciclos **incluindo o ciclo em andamento**, diferentemente da A2B: sem isso o primeiro ciclo do contrato não apareceria até 25/12/2026.
+- **SLA.** Por Tipo + Prioridade, 9 combinações (Tabela 1) e fatores da Tabela 2. Problema, Incidente P5 e prioridade fora de 1–5 ficam como "Sem SLA contratual", com índices nulos.
+- **Mecânica.** A mesma da Virtual TI: posse do grupo, primeiro "Em andamento", tempo ativo. A divergência em relação aos marcos T0/T1/T2 do texto contratual está registrada para validação.
+- **Apuração.** Esquema da tabela única da Decision (31 colunas, mesma ordem), mais `Meta Resposta (h)`, `Contagem` e `Meta Resolução (h)` com os nomes da Virtual TI. Três nomes com "Decision" foram mantidos e registrados como conflito.
+- **Volumetria canônica.** Registrado = primeira entrada no grupo (abertura no grupo ou primeira transferência). Encerrado = fechamento com o grupo A2B no fechamento. Uma linha por SDM; todos os tipos.
+- **Sem regras do COI.** Nenhum roster, nenhuma conta técnica tratada à parte, nenhuma classificação de automação.
+
+### Consulta de códigos de fornecedores
+
+- `support/Codigos de Fornecedores.sql` foi renomeada para `support/consulta_codigos_fornecedores.sql`, na convenção `consulta_<assunto>.sql` da pasta `support/`.
+- O arquivo só existia nesta pasta, não versionado, sem referências em SQL, M, TMDL, scripts ou documentação.
+- Conteúdo idêntico (mesmo SHA-256) e resultado idêntico no SDM (142 linhas) antes e depois.
+
+### Validações
+
+Executadas contra o SDM e listadas em `docs/protect4-calculation.md`, seção 13:
+- matriz de SLA;
+- coberturas 24x7 × Horário TCU;
+- ausência de SLA;
+- ciclos;
+- uma linha por SDM;
+- encerrados I/R = população da apuração;
+- pertencimento independente da conta;
+- variante Power BI idêntica à referência.
+
+### Pendências
+
+- Painel Power BI e os sete frames do Figma: não construídos. O arquivo do Figma ficou inacessível à conta conectada; botão padronizado da Etapa 1 também pendente.
+- Confirmar com o fiscal:
+  - o início efetivo da prestação dos serviços;
+  - o tratamento do período de sobreposição (10/11–24/11/2026);
+  - o tratamento do tempo anterior a 25/11/2026 nos chamados que já estavam no grupo.
+- Ciclo 25–24 × mês-calendário do contrato (Anexo III 2.2; Termo de Contrato 46.3).
+- Calendário de feriados de 2027–2028.
+- Decisão sobre os três nomes de coluna com "Decision".

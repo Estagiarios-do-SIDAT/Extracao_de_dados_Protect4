@@ -1,0 +1,39 @@
+# Arquivos de painel e modelo (podem conter dados importados do SDM)
+*.pbix
+*.pbit
+*.pbip
+*.Report/
+*.SemanticModel/
+.pbi/
+
+# Exportacoes, resultados e analises com dados do SDM
+*.csv
+*.xlsx
+*.xls
+*.rs*.csv
+analysis/
+logs/
+*.log
+
+# Documentos contratuais locais (usar os links oficiais)
+*.pdf
+
+# Copias geradas para o SSMS por tools/executar_consulta.ps1 -GerarSql
+*_ssms.sql
+
+# Credenciais e configuracoes locais
+*.env
+.env*
+*.pfx
+*.pem
+*.key
+credentials*
+secrets*
+
+# Cache e temporarios
+__pycache__/
+*.tmp
+~$*
+.vscode/
+Thumbs.db
+desktop.ini
