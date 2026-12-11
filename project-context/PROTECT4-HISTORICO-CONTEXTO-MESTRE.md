@@ -191,3 +191,22 @@ Executadas contra o SDM e listadas em `docs/protect4-calculation.md`, seção 13
 - **Não testado.**
   - Ctrl+clique nos botões do Desktop: a janela não pôde receber entrada de mouse e teclado.
   - Publicação no serviço.
+
+## 2026-12-11 — atualização incremental
+
+- **Consultas.** As duas consultas recebem `@RangeStart` e `@RangeEnd` do Power BI, como parâmetros de `Value.NativeQuery`.
+  - O bloco de período do Power BI converte cada um no primeiro dia 25 igual ou posterior e restringe o período.
+  - A janela do painel (`@JanelaInicio`/`@JanelaFim`) continua sendo a base da competência e das transferências no período.
+  - O corte de 25/11/2026 não mudou.
+  - A consulta de referência continua idêntica na saída.
+- **Gerador.** `tools/gerar_powerbi_m.ps1` passa os parâmetros e filtra de novo a coluna indicada em `-- COLUNA DA PARTICAO:`.
+  - Sem `@RangeStart` no SQL, a saída é a mesma de antes.
+  - O mesmo arquivo foi copiado para os repositórios irmãos, só localmente, para manter a verificação de sincronia.
+- **Partição.** Coluna `Início do Ciclo`, mensal: uma partição por ciclo 25–24.
+  - Arquivar 12 meses; atualizar 3 meses; sem detecção de alterações.
+  - A partição pela data do evento foi descartada: um ciclo ficaria em duas partições, e um ciclo antigo ficaria pela metade.
+- **Validação.**
+  - Partições do SQL iguais à carga completa, inclusive numa cópia de teste com 4 ciclos (corte em 25/08/2026).
+  - Desktop com a política: 78 e 184 linhas, iguais ao SQL.
+  - Aplicar a política no Desktop pelo XMLA local falha com fonte que exige credencial; a política só roda no serviço, que não foi usado.
+- **Risco documentado.** Partições arquivadas não são recalculadas (status, grupo atual, reabertura). Recomenda-se uma atualização completa depois de cada ciclo fechado.

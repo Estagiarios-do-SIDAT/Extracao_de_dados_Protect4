@@ -21,6 +21,10 @@
 // Privacidade: SharePoint e SQL Server como Organizacional. Tudo fica num
 // unico passo (Fonte) para o firewall de privacidade avaliar as duas fontes na
 // mesma particao; nao separe os passos, senao volta o erro Formula.Firewall.
+//
+// Atualizacao incremental: este .m usa os parametros RangeStart e RangeEnd
+// (Gerenciar Parametros > Novo, tipo Data/Hora). Crie os dois ANTES de colar.
+// Coluna da particao: Início do Ciclo.
 // =============================================================================
 let
     // ============================================================================
@@ -282,6 +286,22 @@ DECLARE @InicioCicloAtual date =
     END;
 DECLARE @DataInicio datetime2(0) = CONVERT(datetime2(0), DATEADD(MONTH, -(@QuantidadeCiclos - 1), @InicioCicloAtual));
 DECLARE @DataFim    datetime2(0) = CONVERT(datetime2(0), DATEADD(MONTH, 1, @InicioCicloAtual));
+-- Atualizacao incremental: o Power BI envia @RangeStart e @RangeEnd (horario
+-- de Brasilia, intervalo semiaberto) para cada particao mensal. A particao e
+-- pela coluna Início do Ciclo (sempre dia 25): cada particao tem um ciclo 25-24
+-- inteiro. Os ciclos que comecam em [RangeStart, RangeEnd) sao os eventos de
+-- [primeiro dia 25 >= RangeStart, primeiro dia 25 >= RangeEnd). Isso so
+-- restringe o periodo acima; o corte contratual pela abertura original
+-- continua valendo. Ver powerbi/powerbi-query.md.
+-- COLUNA DA PARTICAO: Início do Ciclo
+DECLARE @RangeInicio datetime2(0) = CONVERT(datetime2(0), @RangeStart);
+DECLARE @RangeFim    datetime2(0) = CONVERT(datetime2(0), @RangeEnd);
+DECLARE @ParticaoInicio datetime2(0) = DATEADD(MONTH,
+    CASE WHEN @RangeInicio <= DATEFROMPARTS(YEAR(@RangeInicio), MONTH(@RangeInicio), 25) THEN 0 ELSE 1 END,
+    CONVERT(datetime2(0), DATEFROMPARTS(YEAR(@RangeInicio), MONTH(@RangeInicio), 25)));
+DECLARE @ParticaoFim    datetime2(0) = DATEADD(MONTH,
+    CASE WHEN @RangeFim <= DATEFROMPARTS(YEAR(@RangeFim), MONTH(@RangeFim), 25) THEN 0 ELSE 1 END,
+    CONVERT(datetime2(0), DATEFROMPARTS(YEAR(@RangeFim), MONTH(@RangeFim), 25)));
 -- <<< PERIODO POWER BI --------------------------------------------------------
 
 -- >>> MOTOR PROTECT4 ----------------------------------------------------------
@@ -309,6 +329,16 @@ BEGIN
     RAISERROR(N'Período sem nenhum dia a partir de @InicioApuracaoProtect4.', 16, 1);
     RETURN;
 END;
+
+-- Janela do painel, antes da particao: base dos rotulos de competencia e das
+-- contagens ""no periodo"", que assim nao mudam de uma particao para outra.
+DECLARE @JanelaInicio datetime2(0) = @DataInicio;
+DECLARE @JanelaFim    datetime2(0) = @DataFim;
+-- Particao (atualizacao incremental): so restringe as linhas pelo eixo da
+-- particao. Particao fora da janela devolve zero linhas, com as mesmas colunas.
+IF @ParticaoInicio IS NOT NULL AND @ParticaoInicio > @DataInicio SET @DataInicio = @ParticaoInicio;
+IF @ParticaoFim    IS NOT NULL AND @ParticaoFim    < @DataFim    SET @DataFim    = @ParticaoFim;
+IF @DataFim < @DataInicio SET @DataFim = @DataInicio;
 
 DECLARE @HojeBrasil date = CONVERT(date, DATEADD(HOUR, -3, SYSUTCDATETIME()));
 DECLARE @HorasBrasilParaUTC int = 3;
@@ -1343,11 +1373,11 @@ SELECT
     CONCAT(RIGHT(CONCAT(N'0', MONTH(rf.ref)), 2), N'/', YEAR(rf.ref)) AS [Competência (mês)],
     CASE WHEN DATEFROMPARTS(YEAR(rf.ref), MONTH(rf.ref), 1) < CONVERT(date, @InicioApuracaoProtect4)
               THEN N'Parcial: apuração começa em 25/11/2026'
-         WHEN DATEFROMPARTS(YEAR(rf.ref), MONTH(rf.ref), 1) < CONVERT(date, @DataInicio)
+         WHEN DATEFROMPARTS(YEAR(rf.ref), MONTH(rf.ref), 1) < CONVERT(date, @JanelaInicio)
               THEN N'Parcial: início fora do período carregado'
          WHEN DATEADD(MONTH, 1, DATEFROMPARTS(YEAR(rf.ref), MONTH(rf.ref), 1)) > @HojeBrasil
               THEN N'Em andamento'
-         WHEN DATEADD(MONTH, 1, DATEFROMPARTS(YEAR(rf.ref), MONTH(rf.ref), 1)) > CONVERT(date, @DataFim)
+         WHEN DATEADD(MONTH, 1, DATEFROMPARTS(YEAR(rf.ref), MONTH(rf.ref), 1)) > CONVERT(date, @JanelaFim)
               THEN N'Parcial: fim fora do período carregado'
          ELSE N'Completa' END AS [Situação da Competência],
     m.prioridade AS [Prioridade (número)],
@@ -1463,7 +1493,17 @@ SELECT
 FROM #P4_Saida
 ORDER BY [Data de Encerramento Total do Chamado], [SDM];
 ",
-            Resultado = Value.NativeQuery(Sql.Database("bdados-14r", "mdb"), SqlTexto, [Feriados = FeriadosJson], [EnableFolding = false])
+            // ---- Particao (atualizacao incremental) --------------------------
+            // RangeStart e RangeEnd sao os parametros do Power BI (DateTime,
+            // horario de Brasilia). O Power BI troca os valores a cada particao;
+            // no Desktop, valem os valores dos parametros.
+            ParticaoInicio = RangeStart,
+            ParticaoFim = RangeEnd,
+            Consulta = Value.NativeQuery(Sql.Database("bdados-14r", "mdb"), SqlTexto, [Feriados = FeriadosJson, RangeStart = ParticaoInicio, RangeEnd = ParticaoFim], [EnableFolding = false]),
+            // O SQL ja filtra pela particao; este filtro, semiaberto e na mesma
+            // coluna (data ou data/hora), garante que nenhuma linha fique em duas
+            // particoes.
+            Resultado = Table.SelectRows(Consulta, each DateTime.From([#"Início do Ciclo"]) >= ParticaoInicio and DateTime.From([#"Início do Ciclo"]) < ParticaoFim)
         in
             Resultado
 in

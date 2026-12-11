@@ -76,6 +76,10 @@ DECLARE @DataFim    datetime2(0) = '2026-12-25 00:00:00';
 --   N'FECHAMENTO' = Data/Hora Fechamento (call_req.close_date)
 --   N'RESOLUCAO'  = Data/Hora Resolucao  (call_req.resolve_date)
 DECLARE @DataReferencia nvarchar(20) = N'FECHAMENTO';
+-- Particao da atualizacao incremental, em datas de evento (encerramento na
+-- apuracao; registro ou encerramento na volumetria): NULL = consulta inteira.
+DECLARE @ParticaoInicio datetime2(0) = NULL;
+DECLARE @ParticaoFim    datetime2(0) = NULL;
 -- <<< PERIODO REFERENCIA ------------------------------------------------------
 
 -- >>> PERIODO POWER BI --------------------------------------------------------
@@ -101,6 +105,22 @@ DECLARE @InicioCicloAtual date =
     END;
 DECLARE @DataInicio datetime2(0) = CONVERT(datetime2(0), DATEADD(MONTH, -(@QuantidadeCiclos - 1), @InicioCicloAtual));
 DECLARE @DataFim    datetime2(0) = CONVERT(datetime2(0), DATEADD(MONTH, 1, @InicioCicloAtual));
+-- Atualizacao incremental: o Power BI envia @RangeStart e @RangeEnd (horario
+-- de Brasilia, intervalo semiaberto) para cada particao mensal. A particao e
+-- pela coluna Início do Ciclo (sempre dia 25): cada particao tem um ciclo 25-24
+-- inteiro. Os ciclos que comecam em [RangeStart, RangeEnd) sao os eventos de
+-- [primeiro dia 25 >= RangeStart, primeiro dia 25 >= RangeEnd). Isso so
+-- restringe o periodo acima; o corte contratual pela abertura original
+-- continua valendo. Ver powerbi/powerbi-query.md.
+-- COLUNA DA PARTICAO: Início do Ciclo
+DECLARE @RangeInicio datetime2(0) = CONVERT(datetime2(0), @RangeStart);
+DECLARE @RangeFim    datetime2(0) = CONVERT(datetime2(0), @RangeEnd);
+DECLARE @ParticaoInicio datetime2(0) = DATEADD(MONTH,
+    CASE WHEN @RangeInicio <= DATEFROMPARTS(YEAR(@RangeInicio), MONTH(@RangeInicio), 25) THEN 0 ELSE 1 END,
+    CONVERT(datetime2(0), DATEFROMPARTS(YEAR(@RangeInicio), MONTH(@RangeInicio), 25)));
+DECLARE @ParticaoFim    datetime2(0) = DATEADD(MONTH,
+    CASE WHEN @RangeFim <= DATEFROMPARTS(YEAR(@RangeFim), MONTH(@RangeFim), 25) THEN 0 ELSE 1 END,
+    CONVERT(datetime2(0), DATEFROMPARTS(YEAR(@RangeFim), MONTH(@RangeFim), 25)));
 */
 -- <<< PERIODO POWER BI --------------------------------------------------------
 
@@ -129,6 +149,16 @@ BEGIN
     RAISERROR(N'Período sem nenhum dia a partir de @InicioApuracaoProtect4.', 16, 1);
     RETURN;
 END;
+
+-- Janela do painel, antes da particao: base dos rotulos de competencia e das
+-- contagens "no periodo", que assim nao mudam de uma particao para outra.
+DECLARE @JanelaInicio datetime2(0) = @DataInicio;
+DECLARE @JanelaFim    datetime2(0) = @DataFim;
+-- Particao (atualizacao incremental): so restringe as linhas pelo eixo da
+-- particao. Particao fora da janela devolve zero linhas, com as mesmas colunas.
+IF @ParticaoInicio IS NOT NULL AND @ParticaoInicio > @DataInicio SET @DataInicio = @ParticaoInicio;
+IF @ParticaoFim    IS NOT NULL AND @ParticaoFim    < @DataFim    SET @DataFim    = @ParticaoFim;
+IF @DataFim < @DataInicio SET @DataFim = @DataInicio;
 
 DECLARE @HojeBrasil date = CONVERT(date, DATEADD(HOUR, -3, SYSUTCDATETIME()));
 DECLARE @HorasBrasilParaUTC int = 3;
@@ -1163,11 +1193,11 @@ SELECT
     CONCAT(RIGHT(CONCAT(N'0', MONTH(rf.ref)), 2), N'/', YEAR(rf.ref)) AS [Competência (mês)],
     CASE WHEN DATEFROMPARTS(YEAR(rf.ref), MONTH(rf.ref), 1) < CONVERT(date, @InicioApuracaoProtect4)
               THEN N'Parcial: apuração começa em 25/11/2026'
-         WHEN DATEFROMPARTS(YEAR(rf.ref), MONTH(rf.ref), 1) < CONVERT(date, @DataInicio)
+         WHEN DATEFROMPARTS(YEAR(rf.ref), MONTH(rf.ref), 1) < CONVERT(date, @JanelaInicio)
               THEN N'Parcial: início fora do período carregado'
          WHEN DATEADD(MONTH, 1, DATEFROMPARTS(YEAR(rf.ref), MONTH(rf.ref), 1)) > @HojeBrasil
               THEN N'Em andamento'
-         WHEN DATEADD(MONTH, 1, DATEFROMPARTS(YEAR(rf.ref), MONTH(rf.ref), 1)) > CONVERT(date, @DataFim)
+         WHEN DATEADD(MONTH, 1, DATEFROMPARTS(YEAR(rf.ref), MONTH(rf.ref), 1)) > CONVERT(date, @JanelaFim)
               THEN N'Parcial: fim fora do período carregado'
          ELSE N'Completa' END AS [Situação da Competência],
     m.prioridade AS [Prioridade (número)],

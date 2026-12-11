@@ -14,6 +14,63 @@ Os `.m` são gerados por `tools/gerar_powerbi_m.ps1` e não devem ser editados �
 - **Competência.** As duas consultas trazem `Competência`, `Competência (mês)` e `Situação da Competência` (mês-calendário do contrato). É uma visão separada do seletor de ciclo 25–24: só uma competência `Completa` tem o total do mês, e nenhuma das duas é valor de faturamento (`docs/protect4-calculation.md`, seção 4).
 - **Consulta nativa.** A primeira atualização pede a aprovação da consulta nativa. Aprove só se o texto for idêntico ao do `.m` do repositório.
 
+## Atualização incremental
+
+A política vale para as tabelas `Apuracao` e `Volumetria`. `Ciclo`, `Atualizacao` e `Documentacao` são pequenas e continuam com carga completa.
+
+| | `Apuracao` | `Volumetria` |
+|---|---|---|
+| Coluna da partição | `Início do Ciclo` | `Início do Ciclo` |
+| Data que define o ciclo da linha | encerramento total do chamado (`close_date`) | data do evento: registro (abertura no grupo ou primeira entrada) ou encerramento |
+| Granularidade | mês: cada partição tem um ciclo 25–24 inteiro, o que começa no dia 25 daquele mês | igual |
+| Arquivar | 12 meses | 12 meses |
+| Atualizar | 3 meses | 3 meses |
+| Detectar alterações | não | não |
+
+- **Parâmetros.**
+  - `RangeStart` e `RangeEnd`, tipo Data/Hora, em horário de Brasília, com intervalo semiaberto [RangeStart, RangeEnd).
+  - No Desktop, valem 01/01/2020 e 01/01/2100, isto é, tudo o que a janela de 12 ciclos traz.
+  - Crie os dois em Gerenciar Parâmetros antes de colar o `.m`.
+- **Como o filtro chega ao SQL Server.**
+  - A consulta é nativa, com tabelas temporárias, e não dobra (`EnableFolding = false`). Por isso o `.m` passa `RangeStart` e `RangeEnd` como parâmetros de `Value.NativeQuery`, e eles chegam ao SQL Server como `@RangeStart` e `@RangeEnd`.
+  - O bloco de período do Power BI converte cada parâmetro no primeiro dia 25, 00:00, igual ou posterior a ele (`@ParticaoInicio` e `@ParticaoFim`), e com isso restringe `@DataInicio` e `@DataFim`.
+  - A conversão de Brasília para o epoch UTC do SDM continua no SQL (+3 h), como antes.
+  - Depois, o `.m` filtra de novo `Início do Ciclo` no mesmo intervalo, para que nenhuma linha caia em duas partições.
+  - A linha `-- COLUNA DA PARTICAO:` do SQL-fonte indica ao gerador a coluna desse filtro.
+- **O que a partição não muda.**
+  - O corte contratual pela abertura original (25/11/2026) continua valendo; a partição só restringe.
+  - A janela do painel, de até 12 ciclos, continua valendo. Uma partição fora dela volta vazia, sem erro.
+  - O histórico anterior à partição continua sendo lido: a linha do tempo de posse, a primeira entrada no grupo e as reentradas vêm do `act_log` desde a abertura do chamado.
+  - `Situação da Competência` e `Transferências para o grupo no período` usam a janela do painel (`@JanelaInicio` e `@JanelaFim`), não a partição. Dão o mesmo valor na carga completa e na partição.
+- **Linhas que mudam depois de arquivadas.** O SQL só roda de novo nas três partições mais recentes. Numa partição arquivada:
+  - `Status`, `Grupo Atual`, `Situação do Ciclo` e `Situação da Competência` ficam como estavam na última atualização daquela partição;
+  - um chamado reaberto e encerrado de novo em ciclo posterior ganha uma linha no ciclo novo e mantém a linha antiga no ciclo arquivado. Na carga completa, só a nova aparece.
+  - Para corrigir, faça uma atualização completa periódica, por exemplo depois de cada ciclo fechado, com a política desativada no ponto de extremidade XMLA, ou publique de novo. A conferência "Sem duplicidade" (página Documentação, item 7) aponta o caso.
+- **Do dia 25 ao fim do mês.**
+  - A janela da consulta anda no dia 25, mas o serviço só descarta a partição mais antiga na virada do mês. Nesses dias, pode ficar carregado um 13º ciclo, completo, que não está na tabela `Ciclo`.
+  - Esse ciclo não aparece no seletor nem nos números do ciclo escolhido.
+  - O gráfico da Visão Geral tem um filtro de visual (`Ciclo (seletor)` não vazio) para não mostrar uma barra em branco.
+
+### Conferência da atualização incremental (11/12/2026)
+
+- **SQL, somente leitura.**
+  - Consulta de referência dividida em quatro partições pela data do evento: a união foi igual à carga completa em todas as colunas (apuração 78 linhas, volumetria 184), sem linha fora da própria partição.
+  - Partição sem dados (outubro de 2026): voltou vazia, com as mesmas colunas.
+  - Variante do Power BI com `@RangeStart`/`@RangeEnd`:
+    - [01/01/2020, 01/01/2100) e novembro de 2026 iguais à carga completa;
+    - outubro e dezembro de 2026 vazias;
+    - bordas conferidas: o intervalo que começa em 25/11 00:00 traz o ciclo de 25/11, e o que começa em 26/11 00:00 não traz;
+    - conversão para o dia 25 conferida em nove valores (por exemplo, 25/11 00:00:00 → 25/11 e 25/11 00:00:01 → 25/12).
+  - Teste com vários ciclos, numa cópia de teste com o corte em 25/08/2026, só para exercitar a partição: cada mês trouxe exatamente um ciclo, e a união foi igual à carga completa (707 linhas na apuração e 1 463 na volumetria).
+  - A consulta de referência continuou idêntica, byte a byte, à versão anterior.
+- **Desktop.**
+  - O modelo com os parâmetros e a política abriu e atualizou com 78 e 184 linhas, os mesmos números do SQL no mesmo momento.
+  - As consultas nativas foram aprovadas só com texto idêntico ao dos `.m`.
+- **Não testado.**
+  - A criação das partições pela política. No Desktop, aplicar a política pelo ponto XMLA local falha ("Número não-negativo necessário. Nome do parâmetro: length") quando a partição usa uma fonte com credencial.
+  - Uma tabela de teste sem fonte externa gerou as partições mensais, e cada linha caiu numa só.
+  - A política só roda no serviço, que não foi usado: nada foi publicado.
+
 ## Modelo e páginas
 
 Construído em 11/12/2026 numa cópia de trabalho local. PBIP e PBIX ficam fora do Git.
@@ -25,6 +82,7 @@ Construído em 11/12/2026 numa cópia de trabalho local. PBIP e PBIX ficam fora 
 | `Ciclo` | consulta M sem fonte externa | os mesmos ciclos 25–24 das consultas (até 12, nunca antes de 25/11/2026); `Ciclo (seletor)` marca o ciclo em andamento com "(parcial)" |
 | `Atualizacao` | data e hora da atualização, em Brasília | cartão "Última atualização" |
 | `Documentacao` | `powerbi/documentacao-powerbi-protect4.html` | visual HTML Content da página Documentação |
+| `RangeStart`, `RangeEnd` | parâmetros Data/Hora | atualização incremental de `Apuracao` e `Volumetria` (seção anterior) |
 
 - **Relacionamentos.** `Apuracao[Início do Ciclo]` e `Volumetria[Início do Ciclo]` → `Ciclo[Início do Ciclo]`, muitos-para-um, filtro num só sentido. Sem tabelas automáticas de data.
 - **Seletor de ciclo.** Coluna `Ciclo[Ciclo (seletor)]`, ordenada por `Início do Ciclo` (mais recente primeiro) e sincronizada entre as páginas. Sem ciclo escolhido, as medidas e as tabelas mostram o ciclo mais recente carregado, que é o ciclo em andamento.

@@ -339,12 +339,13 @@ Todas executadas no SQL Server `bdados-14r`/`mdb` (somente leitura) em 11/12/202
 | 17 | Suspensão | 57 de 73 chamados têm `Tempo Suspenso` > 0. O SDM registra 73 `SLADELAY` e 35 `SLARESUME` nesses chamados, mas não registra se a suspensão foi justificada e aceita pelo TCU (3.4). |
 | 18 | Competência (mês-calendário) | apuração 73 = 18 (11/2026, parcial) + 55 (12/2026, em andamento); volumetria 105 registrados = 33 + 72, 73 encerrados = 18 + 55; demais colunas idênticas. |
 | 14 | Corte pela abertura original (11/12/2026) | Apuração do ciclo 25/11–24/12/2026: 104 → 73 linhas; os 31 que saem são todos `Posse antes = Sim`; as 73 restantes ficam idênticas em todas as colunas. FAIA total 1,31 → 1,13; FARC total 8,24 → 0,15. Volumetria: Registrado 105 → 105, Encerrado 104 → 73; encerrados I/R = apuração (73). Borda sintética: 23:59:59 → A2B; 00:00:00 e 00:00:01 → Protect4. Casos reais: 1750575 e 1750589 (abertos em 24/11) fora; 1750602 e 1750685 (25/11) dentro; 1750083 (aberto 23/11, encerrado 27/11) fora; 1753799 (reentrada) uma linha por população; 1738877 fora. 33 chamados do grupo abertos antes e encerrados depois do corte: nenhum na saída. |
-
 | 19 | Painel no Power BI Desktop | Primeira atualização igual às consultas: 73 linhas na apuração, 105 registrados e 73 encerrados, FAIA 1,13, nenhuma abertura antes do corte. Marcadores aplicados no Desktop: Por Categoria nos dois sentidos, Visão Geral de Gráfico para Tabela (`powerbi/powerbi-query.md`). |
+| 20 | Atualização incremental (partição por `Início do Ciclo`) | Referência em 4 partições pela data do evento: união = carga completa em todas as colunas (apuração 78, volumetria 184), sem linha fora da partição; partição sem dados volta vazia. Variante Power BI com `@RangeStart`/`@RangeEnd`: [2020, 2100) e novembro/2026 = completa; outubro e dezembro/2026 vazias; bordas 25/11 00:00 (dentro) e 26/11 00:00 (fora). Cópia de teste com o corte em 25/08/2026 (4 ciclos): cada mês trouxe um ciclo inteiro; união = completa (707 e 1 463 linhas). Referência idêntica, byte a byte, à versão anterior. Desktop com parâmetros e política: 78 e 184 linhas, iguais ao SQL (`powerbi/powerbi-query.md`). |
 
 **Não executado**:
 - clique dos botões no Desktop (Ctrl+clique): a ligação de cada botão a página ou marcador foi conferida só nos arquivos do projeto;
-- publicação no serviço.
+- publicação no serviço;
+- criação das partições pela política de atualização incremental, que só roda no serviço. No Desktop, aplicar a política pelo ponto XMLA local falha quando a partição usa fonte com credencial.
 
 Ver a seção 14.
 
@@ -359,6 +360,7 @@ Ver a seção 14.
 7. **Data de corte.** A data de 25/11/2026 00:00 é decisão do usuário. Se o fiscal indicar outra data de início da prestação dos serviços, basta alterar `@InicioApuracaoProtect4` nas duas consultas (seção 3).
 8. **FADI, FAVR, ordens de serviço, teto de 30%, IRAMD/IRAMS**: dependem de fontes fora do SDM e não são calculados.
 9. **Link do Compras.gov.br**: conteúdo não verificado (seção 2). **Contrata TCU do Contrato 44/2026**: não localizado.
+10. **Atualização incremental.** Partições arquivadas não são recalculadas: `Status`, `Grupo Atual` e as colunas de situação ficam como na última atualização da partição, e um chamado reaberto e encerrado de novo em outro ciclo fica nos dois ciclos até uma atualização completa. Recomenda-se uma atualização completa depois de cada ciclo fechado (`powerbi/powerbi-query.md`, Atualização incremental).
 
 ## 15. Matriz de rastreabilidade do FAIA/FARC
 

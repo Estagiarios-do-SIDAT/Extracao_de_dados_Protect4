@@ -58,6 +58,10 @@ SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
 -- a ele no motor.
 DECLARE @DataInicio datetime2(0) = '2026-11-25 00:00:00';
 DECLARE @DataFim    datetime2(0) = '2026-12-25 00:00:00';
+-- Particao da atualizacao incremental, em datas de evento (encerramento na
+-- apuracao; registro ou encerramento na volumetria): NULL = consulta inteira.
+DECLARE @ParticaoInicio datetime2(0) = NULL;
+DECLARE @ParticaoFim    datetime2(0) = NULL;
 -- <<< PERIODO REFERENCIA ------------------------------------------------------
 
 -- >>> PERIODO POWER BI --------------------------------------------------------
@@ -76,6 +80,22 @@ DECLARE @InicioCicloAtual date =
     END;
 DECLARE @DataInicio datetime2(0) = CONVERT(datetime2(0), DATEADD(MONTH, -(@QuantidadeCiclos - 1), @InicioCicloAtual));
 DECLARE @DataFim    datetime2(0) = CONVERT(datetime2(0), DATEADD(MONTH, 1, @InicioCicloAtual));
+-- Atualizacao incremental: o Power BI envia @RangeStart e @RangeEnd (horario
+-- de Brasilia, intervalo semiaberto) para cada particao mensal. A particao e
+-- pela coluna Início do Ciclo (sempre dia 25): cada particao tem um ciclo 25-24
+-- inteiro. Os ciclos que comecam em [RangeStart, RangeEnd) sao os eventos de
+-- [primeiro dia 25 >= RangeStart, primeiro dia 25 >= RangeEnd). Isso so
+-- restringe o periodo acima; o corte contratual pela abertura original
+-- continua valendo. Ver powerbi/powerbi-query.md.
+-- COLUNA DA PARTICAO: Início do Ciclo
+DECLARE @RangeInicio datetime2(0) = CONVERT(datetime2(0), @RangeStart);
+DECLARE @RangeFim    datetime2(0) = CONVERT(datetime2(0), @RangeEnd);
+DECLARE @ParticaoInicio datetime2(0) = DATEADD(MONTH,
+    CASE WHEN @RangeInicio <= DATEFROMPARTS(YEAR(@RangeInicio), MONTH(@RangeInicio), 25) THEN 0 ELSE 1 END,
+    CONVERT(datetime2(0), DATEFROMPARTS(YEAR(@RangeInicio), MONTH(@RangeInicio), 25)));
+DECLARE @ParticaoFim    datetime2(0) = DATEADD(MONTH,
+    CASE WHEN @RangeFim <= DATEFROMPARTS(YEAR(@RangeFim), MONTH(@RangeFim), 25) THEN 0 ELSE 1 END,
+    CONVERT(datetime2(0), DATEFROMPARTS(YEAR(@RangeFim), MONTH(@RangeFim), 25)));
 */
 -- <<< PERIODO POWER BI --------------------------------------------------------
 
@@ -91,11 +111,23 @@ BEGIN
     RETURN;
 END;
 
+-- Janela do painel, antes da particao: base dos rotulos de competencia e das
+-- contagens "no periodo", que assim nao mudam de uma particao para outra.
+DECLARE @JanelaInicio datetime2(0) = @DataInicio;
+DECLARE @JanelaFim    datetime2(0) = @DataFim;
+-- Particao (atualizacao incremental): so restringe as linhas pelo eixo da
+-- particao. Particao fora da janela devolve zero linhas, com as mesmas colunas.
+IF @ParticaoInicio IS NOT NULL AND @ParticaoInicio > @DataInicio SET @DataInicio = @ParticaoInicio;
+IF @ParticaoFim    IS NOT NULL AND @ParticaoFim    < @DataFim    SET @DataFim    = @ParticaoFim;
+IF @DataFim < @DataInicio SET @DataFim = @DataInicio;
+
 DECLARE @HojeBrasil date = CONVERT(date, DATEADD(HOUR, -3, SYSUTCDATETIME()));
 DECLARE @HorasBrasilParaUTC int = 3;
 DECLARE @Epoch datetime2(0) = '1970-01-01 00:00:00';
 DECLARE @IniEpoch int = DATEDIFF(SECOND, @Epoch, DATEADD(HOUR, @HorasBrasilParaUTC, @DataInicio));
 DECLARE @FimEpoch int = DATEDIFF(SECOND, @Epoch, DATEADD(HOUR, @HorasBrasilParaUTC, @DataFim));
+DECLARE @JanelaIniEpoch int = DATEDIFF(SECOND, @Epoch, DATEADD(HOUR, @HorasBrasilParaUTC, @JanelaInicio));
+DECLARE @JanelaFimEpoch int = DATEDIFF(SECOND, @Epoch, DATEADD(HOUR, @HorasBrasilParaUTC, @JanelaFim));
 DECLARE @InicioApuracaoEpoch int = DATEDIFF(SECOND, @Epoch, DATEADD(HOUR, @HorasBrasilParaUTC, @InicioApuracaoProtect4));
 
 DECLARE @GrupoA2B     varbinary(16) = 0xCE4FDD26D5053545BF4A11332BB07485; -- Fornecedores - A2B
@@ -218,7 +250,7 @@ OUTER APPLY (
     SELECT COUNT(*) AS entradas_periodo
     FROM #P4V_TR AS t
     WHERE t.id = c.id AND t.grupo_para = @GrupoA2BNome AND t.grupo_de <> @GrupoA2BNome
-      AND t.system_time >= @IniEpoch AND t.system_time < @FimEpoch
+      AND t.system_time >= @JanelaIniEpoch AND t.system_time < @JanelaFimEpoch
 ) AS nent;
 CREATE UNIQUE CLUSTERED INDEX IX_P4V_Grupo ON #P4V_Grupo (id);
 
@@ -312,11 +344,11 @@ SELECT
     CONCAT(RIGHT(CONCAT(N'0', MONTH(ev.data_evento)), 2), N'/', YEAR(ev.data_evento)) AS [Competência (mês)],
     CASE WHEN DATEFROMPARTS(YEAR(ev.data_evento), MONTH(ev.data_evento), 1) < CONVERT(date, @InicioApuracaoProtect4)
               THEN N'Parcial: apuração começa em 25/11/2026'
-         WHEN DATEFROMPARTS(YEAR(ev.data_evento), MONTH(ev.data_evento), 1) < CONVERT(date, @DataInicio)
+         WHEN DATEFROMPARTS(YEAR(ev.data_evento), MONTH(ev.data_evento), 1) < CONVERT(date, @JanelaInicio)
               THEN N'Parcial: início fora do período carregado'
          WHEN DATEADD(MONTH, 1, DATEFROMPARTS(YEAR(ev.data_evento), MONTH(ev.data_evento), 1)) > @HojeBrasil
               THEN N'Em andamento'
-         WHEN DATEADD(MONTH, 1, DATEFROMPARTS(YEAR(ev.data_evento), MONTH(ev.data_evento), 1)) > CONVERT(date, @DataFim)
+         WHEN DATEADD(MONTH, 1, DATEFROMPARTS(YEAR(ev.data_evento), MONTH(ev.data_evento), 1)) > CONVERT(date, @JanelaFim)
               THEN N'Parcial: fim fora do período carregado'
          ELSE N'Completa' END AS [Situação da Competência],
     g.grupo_atual AS [Grupo Atual],

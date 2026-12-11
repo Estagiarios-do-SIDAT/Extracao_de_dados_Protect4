@@ -58,4 +58,4 @@ Os documentos oficiais são referenciados pelos links públicos, em [`docs/prote
 
 ## Estado
 
-As consultas foram validadas contra o SDM. O painel Power BI (sete páginas) e os frames do Figma foram construídos em 11/12/2026; o modelo e as páginas estão descritos em [`powerbi/powerbi-query.md`](powerbi/powerbi-query.md). PBIP e PBIX ficam fora do Git. Pendências em [`docs/protect4-calculation.md`](docs/protect4-calculation.md), seção 14.
+As consultas foram validadas contra o SDM. O painel Power BI (sete páginas) e os frames do Figma foram construídos em 11/12/2026; o modelo e as páginas estão descritos em [`powerbi/powerbi-query.md`](powerbi/powerbi-query.md). As tabelas `Apuracao` e `Volumetria` têm atualização incremental por ciclo (parâmetros `RangeStart`/`RangeEnd`, uma partição mensal por ciclo 25–24), validada no SQL e no Desktop; a criação das partições só roda no serviço. PBIP e PBIX ficam fora do Git. Pendências em [`docs/protect4-calculation.md`](docs/protect4-calculation.md), seção 14.

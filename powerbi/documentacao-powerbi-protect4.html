@@ -82,5 +82,12 @@ Sem aspas duplas neste arquivo: ele e embutido numa string M. -->
 <li><b>Corte:</b> nenhuma Data de Abertura anterior a 25/11/2026.</li>
 </ol>
 
+<h2 style='font-size:16px;color:#0b3d6b;border-bottom:1px solid #d0d7de;padding-bottom:4px'>8. Atualização incremental</h2>
+<ul style='margin-top:4px'>
+<li><b>Um ciclo por partição:</b> a Apuração e a volumetria são guardadas em partições mensais, cada uma com um ciclo 25 a 24 inteiro. Cada atualização refaz os 3 ciclos mais recentes e mantém os anteriores, até 12 meses.</li>
+<li><b>Ciclo arquivado:</b> Status, Grupo Atual e as colunas de situação ficam como estavam na última atualização daquele ciclo. Um chamado reaberto e encerrado de novo em outro ciclo pode aparecer nos dois ciclos até a próxima atualização completa.</li>
+<li><b>Atualização completa:</b> recomendada depois do fechamento de cada ciclo. Ela é feita pelo responsável pelo modelo.</li>
+</ul>
+
 <p style='margin-top:16px;color:#57606a;font-size:12px'>Regras completas: repositório interno de manutenção da Protect4, docs/protect4-calculation.md.</p>
 </div>
