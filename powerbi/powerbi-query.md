@@ -27,4 +27,4 @@ Os `.m` são gerados por `tools/gerar_powerbi_m.ps1` e não devem ser editados �
 
 - **Seletor de ciclo.** Mesmo padrão da A2B, sobre a coluna `Ciclo`, ordenada por `Início do Ciclo`. As duas consultas trazem as duas colunas, que devem ser ligadas a uma única dimensão de ciclo.
 - **Por Categoria.** Uma medida por população (`Registrados` = contagem de `SDM` com `População` = "Registrado"; `Encerrados`, idem), alternada pelos botões e com ordenação decrescente própria de cada métrica. Empate desempatado por `Categoria`. Sem Top N; rolagem para listas longas.
-- **Botão de limpar filtros.** Padrão circular, só com o ícone de funil com sinal de limpeza e sem texto visível (Etapa 1). Pendente, porque depende do Figma.
+- **Botão de limpar filtros.** Variante **Estilo=Circular** do componente `Botão Limpar filtro` do Figma (`151:1119`): círculo 24 × 24, borda `#DCDCDC`, só o ícone de funil com X, sem texto visível, no canto direito da linha do título do bloco Filtros. No Power BI, botão transparente 24 × 24 por cima do desenho, com a ação nativa "Limpar todas as segmentações" e a dica "Limpar todas as segmentações de dados nesta página".

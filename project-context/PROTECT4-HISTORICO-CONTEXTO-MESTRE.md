@@ -68,3 +68,28 @@ Executadas contra o SDM e listadas em `docs/protect4-calculation.md`, seção 13
 - Ciclo 25–24 × mês-calendário do contrato (Anexo III 2.2; Termo de Contrato 46.3).
 - Calendário de feriados de 2027–2028.
 - Decisão sobre os três nomes de coluna com "Decision".
+
+## 2026-12-11 — Etapa 1: botão Limpar filtros com ícone de funil com X
+
+- **Figma** (arquivo original, sem arquivo paralelo): o componente
+  `COI/Botão Limpar filtro` (`134:993`) virou o conjunto de variantes
+  `Botão Limpar filtro` (`151:1119`): **Estilo=Com texto** (`134:993`, pílula
+  113 × 24 com o texto, usada só no COI) e **Estilo=Circular** (`151:1113`,
+  24 × 24, raio 12, fundo branco, borda `#DCDCDC` de 1 px, só o ícone, sem texto
+  visível), usada nos painéis Decision, Virtual TI, A2B e Protect4. O ícone de
+  borracha foi trocado por um **funil com X** 12 × 12, traço `#3A3A3A` (desenho do
+  ícone *filter-x* da biblioteca aberta Lucide, licença ISC).
+- **Fundos**: as páginas com o botão foram exportadas de novo do Figma em 4x
+  (5120 × 2880) para `Painéis\<painel>\Assets\Layouts\` e para o PBIP. A
+  diferença de pixels em relação ao fundo anterior ficou restrita à área do
+  botão em todas as páginas (nenhuma outra parte do layout mudou).
+- **Regras, consultas, medidas e filtros não mudaram.** Nada foi publicado no
+  Power BI Service nem trocado no SharePoint. PBIX/PBIP continuam fora do Git.
+- Cópias anteriores a esta etapa (fundos, recursos do PBIP e `visual.json` dos
+  botões): `paineis-backup-2026-12-11\etapa1-botao\`. Os PBIX anteriores não
+  foram alterados.
+- O painel Protect4 (Contrato 44/2026) ainda não tem páginas no Power BI; quando
+  forem criadas, usam a variante **Estilo=Circular** no canto direito da linha
+  do título do bloco Filtros, com a ação nativa "Limpar todas as
+  segmentações". `powerbi/powerbi-query.md` deixou de marcar o botão como
+  pendente.
