@@ -340,22 +340,17 @@ Todas executadas no SQL Server `bdados-14r`/`mdb` (somente leitura) em 11/12/202
 | 18 | Competência (mês-calendário) | apuração 73 = 18 (11/2026, parcial) + 55 (12/2026, em andamento); volumetria 105 registrados = 33 + 72, 73 encerrados = 18 + 55; demais colunas idênticas. |
 | 14 | Corte pela abertura original (11/12/2026) | Apuração do ciclo 25/11–24/12/2026: 104 → 73 linhas; os 31 que saem são todos `Posse antes = Sim`; as 73 restantes ficam idênticas em todas as colunas. FAIA total 1,31 → 1,13; FARC total 8,24 → 0,15. Volumetria: Registrado 105 → 105, Encerrado 104 → 73; encerrados I/R = apuração (73). Borda sintética: 23:59:59 → A2B; 00:00:00 e 00:00:01 → Protect4. Casos reais: 1750575 e 1750589 (abertos em 24/11) fora; 1750602 e 1750685 (25/11) dentro; 1750083 (aberto 23/11, encerrado 27/11) fora; 1753799 (reentrada) uma linha por população; 1738877 fora. 33 chamados do grupo abertos antes e encerrados depois do corte: nenhum na saída. |
 
+| 19 | Painel no Power BI Desktop | Primeira atualização igual às consultas: 73 linhas na apuração, 105 registrados e 73 encerrados, FAIA 1,13, nenhuma abertura antes do corte. Marcadores aplicados no Desktop: Por Categoria nos dois sentidos, Visão Geral de Gráfico para Tabela (`powerbi/powerbi-query.md`). |
+
 **Não executado**:
-- carga no Power BI Desktop (aprovação da consulta nativa, modelo, visuais);
-- testes de clique dos botões;
-- Figma.
+- clique dos botões no Desktop (Ctrl+clique): a ligação de cada botão a página ou marcador foi conferida só nos arquivos do projeto;
+- publicação no serviço.
 
 Ver a seção 14.
 
 ## 14. Limitações e pendências
 
-1. **Painel Power BI e Figma da Protect4 não construídos.** O arquivo do Figma (`vwvcSDSdcyjKSAKTcREl2w`) ficou inacessível à conta conectada ao Figma durante a tarefa. Por isso não foram feitos:
-   - os sete frames;
-   - os fundos exportados;
-   - o botão padronizado (Etapa 1);
-   - as páginas no Power BI.
-
-   As consultas e os `.m` estão prontos para o modelo.
+1. ~~Painel Power BI e Figma da Protect4 não construídos~~: construídos em 11/12/2026. São os sete frames da página Protect4 do Figma e as sete páginas no Power BI, descritas em `powerbi/powerbi-query.md`. PBIP e PBIX ficam fora do Git. Falta testar o clique dos botões no Desktop e publicar no serviço; publicar depende de autorização.
 2. **Início efetivo da prestação dos serviços** e tratamento do período de sobreposição (10/11–24/11/2026): confirmar com o fiscal (seção 3).
 3. **Mês-calendário × ciclo 25–24**: os totais por ciclo não equivalem ao mês de referência do faturamento. A competência está disponível em visão separada (seção 4).
 4. **Marcos T0/T1/T2, suspensão, reclassificação e reabertura**: a mecânica operacional diverge do texto literal (seções 11 e 15). A diferença de T1 foi medida e não muda o FAIA no ciclo atual.

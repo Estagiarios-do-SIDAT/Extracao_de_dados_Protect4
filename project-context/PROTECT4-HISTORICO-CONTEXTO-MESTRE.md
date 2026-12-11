@@ -172,3 +172,22 @@ Executadas contra o SDM e listadas em `docs/protect4-calculation.md`, seção 13
 - **Matriz de rastreabilidade** com 18 itens em
   `docs/protect4-calculation.md`, seção 15. As páginas citadas foram conferidas
   no PDF do edital.
+
+## 2026-12-11 — painel Power BI e frames do Figma
+
+- **Figma.** Sete frames na página Protect4 (`142:295`) do arquivo `vwvcSDSdcyjKSAKTcREl2w`, todos com:
+  - o cabeçalho "CONTRATO n° 44/2026 SEGEDAM";
+  - a navegação entre as sete páginas;
+  - na tela inicial, "Unidade gestora: Secretaria-Geral de Administração — Segedam" e "Fonte de dados: SDM".
+- **Power BI.**
+  - Tabelas `Apuracao` e `Volumetria`, vindas dos `.m`; dimensão `Ciclo` em M; `Atualizacao`; `Documentacao`.
+  - Medidas que usam o ciclo escolhido no seletor ou, sem seleção, o ciclo mais recente.
+  - Marcadores para Gráfico/Tabela (Visão Geral) e Registrados/Encerrados (Por Categoria).
+  - Descrição completa em `powerbi/powerbi-query.md`.
+- **Documentação do painel.** Nova `powerbi/documentacao-powerbi-protect4.html`, com os links oficiais e as regras.
+  - Registro do Contrato 44/2026 no Contrata TCU: não localizado.
+  - Link do Compras.gov.br: conteúdo não verificado.
+- **Conferência.** A primeira atualização bateu com as consultas: 73 linhas na apuração, 105 registrados e 73 encerrados, FAIA 1,13.
+- **Não testado.**
+  - Ctrl+clique nos botões do Desktop: a janela não pôde receber entrada de mouse e teclado.
+  - Publicação no serviço.

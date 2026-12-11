@@ -17,7 +17,7 @@ Extração dos dados do painel **Protect4 — CONTRATO nº 44/2026 SEGEDAM** a p
 |---|---|
 | [`queries/consulta_protect4_faia_farc.sql`](queries/consulta_protect4_faia_farc.sql) | Apuração FAIA e FARC por chamado (página Apuração). Matriz de SLA da Tabela 1 e fatores da Tabela 2 do Anexo III do Edital, por Tipo + Prioridade. |
 | [`queries/consulta_protect4_registrados_encerrados.sql`](queries/consulta_protect4_registrados_encerrados.sql) | População canônica de registrados e encerrados (Visão Geral, Movimentação, Por Tipo, Por Categoria). |
-| [`powerbi/`](powerbi/) | Consultas do Power BI (`.m`) geradas a partir do SQL e o guia [`powerbi-query.md`](powerbi/powerbi-query.md). |
+| [`powerbi/`](powerbi/) | Consultas do Power BI (`.m`) geradas a partir do SQL, o guia [`powerbi-query.md`](powerbi/powerbi-query.md) e o HTML da página Documentação ([`documentacao-powerbi-protect4.html`](powerbi/documentacao-powerbi-protect4.html)). |
 | [`docs/protect4-calculation.md`](docs/protect4-calculation.md) | Regras, fontes contratuais, links oficiais, matriz de SLA, colunas, comparação com a A2B, validações e pendências. |
 | [`docs/feriados.txt`](docs/feriados.txt) | Calendário de feriados e pontos facultativos do TCU (idêntico ao da A2B, Decision e Virtual TI). |
 | [`support/`](support/) | Consultas auxiliares, entre elas [`consulta_codigos_fornecedores.sql`](support/consulta_codigos_fornecedores.sql) (grupos de fornecedores e seus códigos no SDM). |
@@ -58,4 +58,4 @@ Os documentos oficiais são referenciados pelos links públicos, em [`docs/prote
 
 ## Estado
 
-As consultas foram validadas contra o SDM. O painel Power BI e os frames do Figma ainda não foram construídos (pendências em [`docs/protect4-calculation.md`](docs/protect4-calculation.md), seção 14).
+As consultas foram validadas contra o SDM. O painel Power BI (sete páginas) e os frames do Figma foram construídos em 11/12/2026; o modelo e as páginas estão descritos em [`powerbi/powerbi-query.md`](powerbi/powerbi-query.md). PBIP e PBIX ficam fora do Git. Pendências em [`docs/protect4-calculation.md`](docs/protect4-calculation.md), seção 14.
