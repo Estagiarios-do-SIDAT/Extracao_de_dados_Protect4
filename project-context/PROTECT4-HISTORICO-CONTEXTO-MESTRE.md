@@ -131,3 +131,17 @@ Executadas contra o SDM e listadas em `docs/protect4-calculation.md`, seção 13
   - Reentrada: uma linha por população.
 - A pendência "tempo anterior a 25/11/2026 nos chamados que já estavam no
   grupo" deixou de existir.
+
+## 2026-12-11 — colunas com "Decision" renomeadas para "Protect4"
+
+- Por decisão do usuário, três colunas foram renomeadas:
+  - `Data Entrada Grupo Decision` → `Data Entrada Grupo Protect4`;
+  - `Data de Encerramento Decision` → `Data de Encerramento Protect4`;
+  - `Tempo Total Decision` → `Tempo Total Protect4`.
+- Só o nome mudou. Fonte, regra, tipo e ordem continuam os mesmos.
+- Os nomes novos valem no SQL, no `.m`, no modelo, nos visuais e na
+  documentação.
+- Conferência: apuração do ciclo 25/11–24/12/2026 executada antes e depois.
+  As 73 linhas são idênticas; só os três cabeçalhos mudaram.
+- Corrigido também um comentário do bloco de feriados ("paro grupo A2B" →
+  "da Virtual TI").

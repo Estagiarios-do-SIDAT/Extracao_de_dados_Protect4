@@ -213,7 +213,7 @@ Colunas acrescentadas, com os nomes reais da Virtual TI (`Extracao_de_dados_Virt
 | 9 | Status | Status | `cr_stat.sym` | texto |
 | 10 | Indicador Reabertura | Indicador Reabertura | `act_log` (reabertura) | texto |
 | 11 | Data de Abertura | Data de Abertura | `call_req.open_date` (Brasília) | data/hora |
-| 12 | Data Entrada Grupo Decision | Data Entrada Grupo Decision ⚠ | primeira entrada no grupo A2B | data/hora |
+| 12 | Data Entrada Grupo Decision | Data Entrada Grupo Protect4 ✎ | primeira entrada no grupo A2B | data/hora |
 | 13 | Data Captura | Data Captura | primeiro atendimento na posse | data/hora |
 | 14 | Tempo Primeiro Atendimento | Tempo Primeiro Atendimento | Tini | texto [h]:mm:ss |
 | — | — | **Meta Resposta (h)** (adicional, Virtual TI) | Tabela 1, resposta inicial | texto [h]:mm:ss |
@@ -222,10 +222,10 @@ Colunas acrescentadas, com os nomes reais da Virtual TI (`Extracao_de_dados_Virt
 | 16 | Primeiro Atendimento Excedido | Primeiro Atendimento Excedido | excesso de resposta | texto [h]:mm:ss |
 | 17 | nHR_FAIA | nHR_FAIA | excesso/3600 | decimal(18,2) |
 | 18 | FAIA | FAIA | quociente × fator FAIA | decimal(18,2) |
-| 19 | Data de Encerramento Decision | Data de Encerramento Decision ⚠ | último encerramento (homologação/SOLN) na posse do grupo | data/hora |
+| 19 | Data de Encerramento Decision | Data de Encerramento Protect4 ✎ | último encerramento (homologação/SOLN) na posse do grupo | data/hora |
 | 20 | Data Resolução | Data Resolução | `resolve_date` (ou último RE) | data/hora |
 | 21 | Data de Encerramento Total do Chamado | Data de Encerramento Total do Chamado | `close_date` | data/hora |
-| 22 | Tempo Total Decision | Tempo Total Decision ⚠ | posse total até a resolução | texto [h]:mm:ss |
+| 22 | Tempo Total Decision | Tempo Total Protect4 ✎ | posse total até a resolução | texto [h]:mm:ss |
 | 23 | Tempo Suspenso | Tempo Suspenso | posse em status que pausam | texto [h]:mm:ss |
 | 24 | Tempo de Atendimento | Tempo de Atendimento | Tsol | texto [h]:mm:ss |
 | — | — | **Meta Resolução (h)** (adicional, Virtual TI) | Tabela 1, resolução | texto [h]:mm:ss |
@@ -237,7 +237,7 @@ Colunas acrescentadas, com os nomes reais da Virtual TI (`Extracao_de_dados_Virt
 | 30 | Acordo Qualidade | Acordo Qualidade | `-` | texto |
 | 31 | Justificativa | Justificativa | `-` | texto |
 
-As 31 colunas da Decision estão presentes, com os mesmos nomes e na mesma ordem relativa; nenhuma foi perdida (conferido no resultado executado: 48 colunas = 31 + 3 adicionais + 14 auxiliares).
+As 31 colunas da Decision estão presentes, na mesma ordem relativa e com os mesmos nomes, exceto as três marcadas com ✎; nenhuma foi perdida (conferido no resultado executado: 48 colunas = 31 + 3 adicionais + 14 auxiliares).
 
 Colunas auxiliares no fim do resultado, que não vão para a tabela visível:
 - ciclo: `Início do Ciclo`, `Fim do Ciclo`, `Ciclo`, `Situação do Ciclo`;
@@ -245,7 +245,7 @@ Colunas auxiliares no fim do resultado, que não vão para a tabela visível:
 - durações em segundos: `Tempo Primeiro Atendimento (s)`, `Meta Resposta (s)`, `Primeiro Atendimento Excedido (s)`, `Tempo de Atendimento (s)`, `Meta Resolução (s)`, `Tempo Atendimento Excedido (s)`;
 - `Posse antes do início da apuração`.
 
-⚠ **Conflito de nomenclatura.** Três nomes da Decision contêm a palavra "Decision": `Data Entrada Grupo Decision`, `Data de Encerramento Decision` e `Tempo Total Decision`. Eles foram mantidos literalmente, conforme a exigência do esquema, e não foram renomeados em silêncio. Sugestão para decisão do usuário: `Data Entrada Grupo A2B`, `Data de Encerramento no Grupo` e `Tempo Total no Grupo`.
+✎ **Colunas renomeadas por decisão do usuário (11/12/2026).** Os três nomes da Decision que continham a palavra "Decision" saem com "Protect4": `Data Entrada Grupo Decision` → `Data Entrada Grupo Protect4`, `Data de Encerramento Decision` → `Data de Encerramento Protect4` e `Tempo Total Decision` → `Tempo Total Protect4`. Só o nome mudou; fonte, regra e tipo continuam os mesmos. A renomeação vale para o SQL, o `.m`, o modelo, os visuais e a documentação.
 
 Na Virtual TI os nomes equivalentes são outros (`ID Chamado`, `Tini (h)`, `Tsol (h)` etc.). Para a Protect4 valeu a regra do pedido: estrutura e nomes da Decision, e da Virtual TI só as colunas de meta e cobertura.
 
@@ -340,7 +340,7 @@ Ver a seção 14.
 3. **Mês-calendário × ciclo 25–24**: os totais por ciclo não equivalem ao mês de referência do faturamento (seção 4).
 4. **Marcos T0/T1/T2**: a mecânica operacional diverge do texto literal (seção 11).
 5. **Calendário de feriados**: `docs/feriados.txt` só tem datas com ano para 2025 e 2026. Os feriados móveis e pontos facultativos de 2027 e 2028 (o contrato vai até 09/11/2028) precisam ser incluídos no calendário compartilhado antes que os ciclos alcancem essas datas.
-6. **Conflito de nomenclatura** das três colunas com "Decision" (seção 9).
+6. ~~Conflito de nomenclatura das três colunas com "Decision"~~: resolvido em 11/12/2026 (seção 9).
 7. **Data de corte.** A data de 25/11/2026 00:00 é decisão do usuário. Se o fiscal indicar outra data de início da prestação dos serviços, basta alterar `@InicioApuracaoProtect4` nas duas consultas (seção 3).
 8. **FADI, FAVR, ordens de serviço, teto de 30%, IRAMD/IRAMS**: dependem de fontes fora do SDM e não são calculados.
 9. **Link do Compras.gov.br**: conteúdo não verificado (seção 2). **Contrata TCU do Contrato 44/2026**: não localizado.

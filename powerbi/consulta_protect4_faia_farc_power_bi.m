@@ -366,7 +366,7 @@ VALUES
 --
 -- A lista de feriados NAO fica mais neste arquivo. Ela vem do arquivo de
 -- feriados (docs/feriados.txt; no Power BI, a copia no SharePoint), o mesmo
--- calendario do TCU paro grupo A2B, Decision, A2B e Protect4, pelo parametro @Feriados
+-- calendario do TCU da Virtual TI, Decision, A2B e Protect4, pelo parametro @Feriados
 -- (JSON):
 --   [{""data"":""12-25"",""descricao"":""Natal""},{""data"":""2026-04-03"",""descricao"":""...""}]
 --   MM-DD      = feriado fixo, vale todo ano;
@@ -820,7 +820,7 @@ CREATE UNIQUE CLUSTERED INDEX IX_P4_Chamado ON #P4_Chamado (id);
 
 --------------------------------------------------------------------------------
 -- [6.3] Data de Encerramento no grupo: ultimo encerramento da atuacao do grupo A2B,
---       como a Data de Encerramento Decision. Encerramento = evento de status
+--       como a Data de Encerramento da Decision. Encerramento = evento de status
 --       (ST, RE, RO, CL...) com DESTINO 'Em homologacao' (codigo EMHOM) ou SOLN,
 --       que a Decision trata como entrada implicita em homologacao. Vale so a
 --       ENTRADA: o evento anterior na linha do tempo nao pode ser outro
@@ -1242,11 +1242,10 @@ CREATE UNIQUE CLUSTERED INDEX IX_P4_Calculo ON #P4_Calculo (id);
 -- [12] Linhas finais, no esquema da tabela de apuracao da Decision.
 --      As 31 colunas da tabela visivel da Decision (pagina Apuracao do painel
 --      Decision, visual fd8c74a2d452a6b57ea3) saem com os MESMOS nomes e na
---      MESMA ordem relativa; os dados sao os da Protect4. Tres nomes trazem a
---      palavra Decision ([Data Entrada Grupo Decision], [Data de Encerramento
---      Decision], [Tempo Total Decision]): conflito de nomenclatura registrado
---      em docs/protect4-calculation.md; mantidos como na Decision por
---      exigencia do esquema, aguardando decisao do usuario.
+--      MESMA ordem relativa; os dados sao os da Protect4. Os tres nomes que
+--      traziam a palavra Decision foram renomeados por decisao do usuario
+--      (2026-12-11): [Data Entrada Grupo Protect4], [Data de Encerramento
+--      Protect4] e [Tempo Total Protect4].
 --      Colunas acrescentadas (nomes reais da Virtual TI): [Meta Resposta (h)]
 --      e [Contagem] depois de [Tempo Primeiro Atendimento]; [Meta Resolucao
 --      (h)] depois de [Tempo de Atendimento]. [Contagem] e a ""Cobertura"" da
@@ -1298,7 +1297,7 @@ SELECT
               )
          ) THEN N'Sim' ELSE N'Não' END AS [Indicador Reabertura],
     m.abertura AS [Data de Abertura],
-    m.entrada AS [Data Entrada Grupo Decision],
+    m.entrada AS [Data Entrada Grupo Protect4],
     m.inicio AS [Data Captura],
     f.tini AS [Tempo Primeiro Atendimento],
     ISNULL(f.meta_resp, N'Sem SLA contratual') AS [Meta Resposta (h)],
@@ -1312,10 +1311,10 @@ SELECT
          ELSE CONVERT(decimal(18, 2), c.exc_resp_s / 3600.0) END AS [nHR_FAIA],
     CASE WHEN c.exc_resp_s IS NULL THEN NULL
          ELSE CONVERT(decimal(18, 2), (c.exc_resp_s / 3600.0) * m.FatorFAIA) END AS [FAIA],
-    m.encerramento_grupo AS [Data de Encerramento Decision],
+    m.encerramento_grupo AS [Data de Encerramento Protect4],
     m.resolucao AS [Data Resolução],
     m.fechamento AS [Data de Encerramento Total do Chamado],
-    f.total AS [Tempo Total Decision],
+    f.total AS [Tempo Total Protect4],
     f.parada AS [Tempo Suspenso],
     f.tsol AS [Tempo de Atendimento],
     ISNULL(f.meta_sol, N'Sem SLA contratual') AS [Meta Resolução (h)],
@@ -1407,7 +1406,7 @@ SELECT
     [Status],
     [Indicador Reabertura],
     [Data de Abertura],
-    [Data Entrada Grupo Decision],
+    [Data Entrada Grupo Protect4],
     [Data Captura],
     [Tempo Primeiro Atendimento],
     [Meta Resposta (h)],
@@ -1416,10 +1415,10 @@ SELECT
     [Primeiro Atendimento Excedido],
     [nHR_FAIA],
     [FAIA],
-    [Data de Encerramento Decision],
+    [Data de Encerramento Protect4],
     [Data Resolução],
     [Data de Encerramento Total do Chamado],
-    [Tempo Total Decision],
+    [Tempo Total Protect4],
     [Tempo Suspenso],
     [Tempo de Atendimento],
     [Meta Resolução (h)],
