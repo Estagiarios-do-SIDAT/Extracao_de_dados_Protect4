@@ -25,6 +25,7 @@ As duas leem só o SDM (`mdb`, somente leitura, apenas tabelas `#`). Os feriados
 12. [O que não foi herdado do COI](#12-o-que-não-foi-herdado-do-coi)
 13. [Validações executadas](#13-validações-executadas)
 14. [Limitações e pendências](#14-limitações-e-pendências)
+15. [Matriz de rastreabilidade do FAIA/FARC](#15-matriz-de-rastreabilidade-do-faiafarc)
 
 ---
 
@@ -115,6 +116,20 @@ Por que a Protect4 inclui o ciclo em andamento: o primeiro ciclo do contrato (25
 - Termo de Contrato, 46.3, p. 10: marco periódico de adimplemento no último dia de cada mês-calendário.
 
 O ciclo 25–24 é a convenção de acompanhamento definida pelo usuário. **Os totais por ciclo do painel não são, portanto, os valores do mês de referência do faturamento.** A divergência está registrada e não foi resolvida silenciosamente.
+
+**Competência financeira, em visão separada (desde 11/12/2026).** As duas consultas trazem, além do ciclo, três colunas de mês-calendário, pela mesma data do ciclo (fechamento na apuração; data do evento na volumetria):
+
+| Coluna | Conteúdo |
+|---|---|
+| `Competência` | primeiro dia do mês-calendário (data) |
+| `Competência (mês)` | rótulo `MM/AAAA` |
+| `Situação da Competência` | `Completa`; `Em andamento`; `Parcial: apuração começa em 25/11/2026`; `Parcial: início fora do período carregado`; `Parcial: fim fora do período carregado` |
+
+- O seletor operacional continua sendo o ciclo 25–24. A competência é uma visão à parte, para conferência com o mês de referência do contrato.
+- **Só uma competência `Completa` tem o total do mês inteiro.** O período carregado é feito de ciclos 25–24, então os meses das pontas podem estar incompletos, e a coluna diz por quê.
+- **11/2026 nunca será completa nesta apuração.** Pela regra do usuário, só entram chamados abertos a partir de 25/11/2026. O Contrato 44/2026 foi assinado em 10/11/2026: se a fiscalização atribuir financeiramente ao novo contrato algum evento de 10/11 a 24/11/2026, essa atribuição diverge da regra operacional do painel. A divergência fica registrada aqui e não foi resolvida.
+- Nem a competência nem o ciclo são o **valor a faturar**: o painel não calcula FADI, FAVR, ordens de serviço, teto de 30% nem IRAMD/IRAMS (seção 6).
+- Ciclo 25/11–24/12/2026, conferido em 11/12/2026: apuração com 18 chamados em 11/2026 (parcial) e 55 em 12/2026 (em andamento); volumetria com 33 + 72 registrados e 18 + 55 encerrados. As demais colunas ficaram idênticas.
 
 Casos testados (seção 13): virada de mês, de ano, fevereiro, 29/02/2028, conversão UTC→Brasília (UTC 00:30 do dia 25 ainda é dia 24 em Brasília) e janela de 12 ciclos limitada a 25/11/2026. Brasília é UTC−3 fixo desde 2019 (sem horário de verão).
 
@@ -237,10 +252,11 @@ Colunas acrescentadas, com os nomes reais da Virtual TI (`Extracao_de_dados_Virt
 | 30 | Acordo Qualidade | Acordo Qualidade | `-` | texto |
 | 31 | Justificativa | Justificativa | `-` | texto |
 
-As 31 colunas da Decision estão presentes, na mesma ordem relativa e com os mesmos nomes, exceto as três marcadas com ✎; nenhuma foi perdida (conferido no resultado executado: 48 colunas = 31 + 3 adicionais + 14 auxiliares).
+As 31 colunas da Decision estão presentes, na mesma ordem relativa e com os mesmos nomes, exceto as três marcadas com ✎; nenhuma foi perdida (conferido no resultado executado: 51 colunas = 31 + 3 adicionais + 17 auxiliares).
 
 Colunas auxiliares no fim do resultado, que não vão para a tabela visível:
 - ciclo: `Início do Ciclo`, `Fim do Ciclo`, `Ciclo`, `Situação do Ciclo`;
+- competência (mês-calendário, seção 4): `Competência`, `Competência (mês)`, `Situação da Competência`;
 - `Prioridade (número)`, `Fator FAIA`, `Fator FARC`;
 - durações em segundos: `Tempo Primeiro Atendimento (s)`, `Meta Resposta (s)`, `Primeiro Atendimento Excedido (s)`, `Tempo de Atendimento (s)`, `Meta Resolução (s)`, `Tempo Atendimento Excedido (s)`;
 - `Posse antes do início da apuração`.
@@ -318,6 +334,10 @@ Todas executadas no SQL Server `bdados-14r`/`mdb` (somente leitura) em 11/12/202
 | 11 | Variante Power BI (blocos de período trocados como no gerador) | resultado idêntico à referência nas duas consultas; janela efetiva [25/11/2026, 25/12/2026) |
 | 12 | `tools/verificar_feriados.ps1` | calendário válido e idêntico aos 3 repositórios irmãos; `.m` em dia com o SQL |
 | 13 | `support/consulta_codigos_fornecedores.sql` antes e depois da renomeação | mesmo hash de conteúdo e resultado idêntico (142 linhas) |
+| 15 | T1 do edital (atribuição no campo "responsável", log `TR` "Transferir Responsável de '' para '…'" na posse) × T1 implementado (1º "Em andamento") | ciclo 25/11–24/12/2026, 73 chamados: 61 no mesmo segundo; 11 com a atribuição 1 s depois; 1 (1751789) com a atribuição 7 min antes. Só o excesso de 1751851 muda (+1 s). FAIA total 1,13 nos dois critérios. |
+| 16 | Nove combinações em dados reais | cópia de teste com 12 ciclos (2 643 chamados): I1 40, I2 883, I3 82, I4 1, R1 35, R2 33, R3 1 492, R4 53, R5 23, sem SLA 1. Há excessos de FAIA em I2 e R2 e de FARC em I1, I2, R1, R2 e R3. Ciclo atual: I2 16, I3 2, R2 3, R3 52. |
+| 17 | Suspensão | 57 de 73 chamados têm `Tempo Suspenso` > 0. O SDM registra 73 `SLADELAY` e 35 `SLARESUME` nesses chamados, mas não registra se a suspensão foi justificada e aceita pelo TCU (3.4). |
+| 18 | Competência (mês-calendário) | apuração 73 = 18 (11/2026, parcial) + 55 (12/2026, em andamento); volumetria 105 registrados = 33 + 72, 73 encerrados = 18 + 55; demais colunas idênticas. |
 | 14 | Corte pela abertura original (11/12/2026) | Apuração do ciclo 25/11–24/12/2026: 104 → 73 linhas; os 31 que saem são todos `Posse antes = Sim`; as 73 restantes ficam idênticas em todas as colunas. FAIA total 1,31 → 1,13; FARC total 8,24 → 0,15. Volumetria: Registrado 105 → 105, Encerrado 104 → 73; encerrados I/R = apuração (73). Borda sintética: 23:59:59 → A2B; 00:00:00 e 00:00:01 → Protect4. Casos reais: 1750575 e 1750589 (abertos em 24/11) fora; 1750602 e 1750685 (25/11) dentro; 1750083 (aberto 23/11, encerrado 27/11) fora; 1753799 (reentrada) uma linha por população; 1738877 fora. 33 chamados do grupo abertos antes e encerrados depois do corte: nenhum na saída. |
 
 **Não executado**:
@@ -337,10 +357,37 @@ Ver a seção 14.
 
    As consultas e os `.m` estão prontos para o modelo.
 2. **Início efetivo da prestação dos serviços** e tratamento do período de sobreposição (10/11–24/11/2026): confirmar com o fiscal (seção 3).
-3. **Mês-calendário × ciclo 25–24**: os totais por ciclo não equivalem ao mês de referência do faturamento (seção 4).
-4. **Marcos T0/T1/T2**: a mecânica operacional diverge do texto literal (seção 11).
+3. **Mês-calendário × ciclo 25–24**: os totais por ciclo não equivalem ao mês de referência do faturamento. A competência está disponível em visão separada (seção 4).
+4. **Marcos T0/T1/T2, suspensão, reclassificação e reabertura**: a mecânica operacional diverge do texto literal (seções 11 e 15). A diferença de T1 foi medida e não muda o FAIA no ciclo atual.
 5. **Calendário de feriados**: `docs/feriados.txt` só tem datas com ano para 2025 e 2026. Os feriados móveis e pontos facultativos de 2027 e 2028 (o contrato vai até 09/11/2028) precisam ser incluídos no calendário compartilhado antes que os ciclos alcancem essas datas.
 6. ~~Conflito de nomenclatura das três colunas com "Decision"~~: resolvido em 11/12/2026 (seção 9).
 7. **Data de corte.** A data de 25/11/2026 00:00 é decisão do usuário. Se o fiscal indicar outra data de início da prestação dos serviços, basta alterar `@InicioApuracaoProtect4` nas duas consultas (seção 3).
 8. **FADI, FAVR, ordens de serviço, teto de 30%, IRAMD/IRAMS**: dependem de fontes fora do SDM e não são calculados.
 9. **Link do Compras.gov.br**: conteúdo não verificado (seção 2). **Contrata TCU do Contrato 44/2026**: não localizado.
+
+## 15. Matriz de rastreabilidade do FAIA/FARC
+
+Edital do Pregão 63/2026 (90063/2026), Anexo III (a partir da p. 59 do PDF do edital), e Termo de Contrato 44/2026. As páginas são as do PDF do edital, conferidas em 11/12/2026. "Conforme" quer dizer que a implementação segue o texto. "Divergente" quer dizer que a implementação usa uma decisão operacional e depende de validação do fiscal.
+
+| # | Item do edital/contrato | Página | Implementação (bloco SQL → coluna) | Evidência | Situação |
+|---|---|---|---|---|---|
+| 1 | Tabela 1 — metas por Tipo + Prioridade (9 combinações) | Anexo III, p. 60 | `#P4_Parametros` → `Meta Resposta (h)`, `Meta Resolução (h)` | validações 2 e 16 | conforme |
+| 2 | Tabela 1 — cobertura 24x7 × Horário TCU | p. 60 | `#P4_Parametros.contagem` → `Contagem` | validações 3 e 4 | conforme |
+| 3 | Tabela 2 — fatores FAIA 0,4; FARC 0,4 (P1/P2) e 0,2 (P3–P5) | p. 62 | `#P4_Parametros` → `Fator FAIA`, `Fator FARC` | validação 2 | conforme |
+| 4 | 1.3.1, Eq. 1–3 — FAIA = Σ(Max(Tin, Tm) − Tm) × fator | p. 60 | `[11]` → `Primeiro Atendimento Excedido`, `nHR_FAIA`, `FAIA` | validações 3 e 5 | conforme |
+| 5 | 1.3.2, Eq. 4–6 — FARC = Σ(Max(Tsol, Tm) − Tm) × fator | p. 61 | `[11]` → `Tempo Atendimento Excedido`, `nHR_FARC`, `FARC` | validações 3 e 5 | conforme |
+| 6 | Fração de hora — "até duas casas decimais" | p. 60–61 | `nHR` com 2 casas; FAIA/FARC = quociente cheio × fator, 2 casas | validação 5 | conforme |
+| 7 | 1.2.4 e 3.1.13 — Horário TCU: 08–20, segunda a sexta, dias úteis | p. 60; p. 72 | motor de horas úteis + `docs/feriados.txt` | validação 4; `verificar_feriados.ps1` | conforme; feriados de 2027–2028 pendentes (seção 14, item 5) |
+| 8 | 3.1.14 — 24x7 ininterrupto | p. 72 | tempo corrido | validação 4 | conforme |
+| 9 | 3.1.6 (i) — T0 = registro do chamado | p. 70 | primeira entrada no grupo (`Data Entrada Grupo Protect4`) | validação 9 | **divergente** para chamados transferidos de outro grupo: o tempo em outro grupo não conta (seção 11) |
+| 10 | 3.1.6 (ii) e 3.1.7 — T1 = atribuição a analista no campo "responsável" | p. 70 | 1º "Em andamento" na posse (`Data Captura`) | validação 15 | **divergente** no texto, **equivalente** nos dados de 11/12/2026: 61 de 73 no mesmo segundo, 11 com 1 s de diferença, 1 com 7 min; FAIA total igual (1,13) |
+| 11 | 3.1.8 — T2 = resolução; homologação e suspensão justificada não contam | p. 71 | tempo ativo até a resolução; status não ativos vão para `Tempo Suspenso` | validação 17 | **divergente**: o SDM não registra se a suspensão foi justificada e aceita pelo TCU (3.4); toda pausa de status é descontada |
+| 12 | 3.4 — suspensão só com anuência do TCU | p. 76 | não verificável no SDM | validação 17 | pendente de fiscalização |
+| 13 | 3.5 — reclassificação só pelo TCU; original suspenso | p. 77 | prioridade gravada no chamado | — | **divergente**; pendente de fiscalização |
+| 14 | 3.8.3 — reabertura: prioridade +1 e prazos recontados | p. 79 | linha do tempo operacional; prioridade gravada | validação 9 (reentradas); 0 reaberturas no ciclo 25/11–24/12/2026 | **divergente**; pendente de fiscalização |
+| 15 | Tipos sem SLA (Incidente P5, prioridade fora de 1–5, Problema) | Tabela 1 | `Sem SLA contratual`; excesso, nHR, FAIA e FARC nulos; Problema só na volumetria | validação 6 | conforme |
+| 16 | 2.2 e Termo 46.3 — período de medição = mês-calendário | p. 63; Termo p. 10 | ciclo 25–24 (operacional) + `Competência` (visão separada) | validação 18 | ciclo divergente por decisão do usuário; competência disponível em visão separada |
+| 17 | 1.3.3, 1.3.4, 2.6–2.11 — FADI, FAVR, OS, teto 30%, IRAMD/IRAMS | p. 61; p. 67–70 | não calculados | — | fora do SDM |
+| 18 | Vigência e início da prestação (Termo 13.1; Edital Anexo I 5.104) | Termo, 13.1 | `@InicioApuracaoProtect4 = 25/11/2026`, pela abertura original | validação 14 | decisão do usuário; pendente de confirmação do fiscal |
+
+**Divergências corrigidas nesta etapa:** separação de contratos pela abertura original (item 18; antes, chamados abertos no contrato anterior entravam pela data de fechamento) e nomes de coluna (seção 9). Nenhuma fórmula de FAIA/FARC foi alterada: as divergências 9 a 14 dependem de decisão da fiscalização e estão quantificadas acima.

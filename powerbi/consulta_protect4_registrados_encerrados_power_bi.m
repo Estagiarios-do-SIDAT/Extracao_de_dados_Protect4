@@ -491,6 +491,20 @@ SELECT
     DATEADD(DAY, -1, cic.fim) AS [Fim do Ciclo],
     CONCAT(CONVERT(char(10), cic.inicio, 103), N' a ', CONVERT(char(10), DATEADD(DAY, -1, cic.fim), 103)) AS [Ciclo],
     CASE WHEN cic.fim > @HojeBrasil THEN N'Em andamento' ELSE N'Encerrado' END AS [Situação do Ciclo],
+    -- Competencia financeira (mes-calendario: Edital, Anexo III, 2.2; Termo de
+    -- Contrato, 46.3). Visao SEPARADA do ciclo operacional 25-24: o total de uma
+    -- competencia so e completo se a situacao for 'Completa'.
+    DATEFROMPARTS(YEAR(ev.data_evento), MONTH(ev.data_evento), 1) AS [Competência],
+    CONCAT(RIGHT(CONCAT(N'0', MONTH(ev.data_evento)), 2), N'/', YEAR(ev.data_evento)) AS [Competência (mês)],
+    CASE WHEN DATEFROMPARTS(YEAR(ev.data_evento), MONTH(ev.data_evento), 1) < CONVERT(date, @InicioApuracaoProtect4)
+              THEN N'Parcial: apuração começa em 25/11/2026'
+         WHEN DATEFROMPARTS(YEAR(ev.data_evento), MONTH(ev.data_evento), 1) < CONVERT(date, @DataInicio)
+              THEN N'Parcial: início fora do período carregado'
+         WHEN DATEADD(MONTH, 1, DATEFROMPARTS(YEAR(ev.data_evento), MONTH(ev.data_evento), 1)) > @HojeBrasil
+              THEN N'Em andamento'
+         WHEN DATEADD(MONTH, 1, DATEFROMPARTS(YEAR(ev.data_evento), MONTH(ev.data_evento), 1)) > CONVERT(date, @DataFim)
+              THEN N'Parcial: fim fora do período carregado'
+         ELSE N'Completa' END AS [Situação da Competência],
     g.grupo_atual AS [Grupo Atual],
     ISNULL(g.entradas_periodo, 0) AS [Transferências para o grupo no período],
     1 AS [Chamados]

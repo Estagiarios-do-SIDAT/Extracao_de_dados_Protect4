@@ -145,3 +145,30 @@ Executadas contra o SDM e listadas em `docs/protect4-calculation.md`, seção 13
   As 73 linhas são idênticas; só os três cabeçalhos mudaram.
 - Corrigido também um comentário do bloco de feriados ("paro grupo A2B" →
   "da Virtual TI").
+
+## 2026-12-11 — competência mensal e matriz de rastreabilidade do edital
+
+- **Competência (mês-calendário).** As duas consultas ganharam três colunas
+  auxiliares, calculadas pela mesma data do ciclo: `Competência`,
+  `Competência (mês)` e `Situação da Competência`.
+  - O seletor operacional continua sendo o ciclo 25–24.
+  - Só uma competência `Completa` tem o total do mês.
+  - 11/2026 é sempre parcial, porque a apuração começa em 25/11/2026.
+  - Conferência: as demais colunas ficaram idênticas nas duas consultas.
+    Apuração: 18 chamados em 11/2026 + 55 em 12/2026.
+    Volumetria: 33 + 72 registrados; 18 + 55 encerrados.
+- **T1 do edital × T1 implementado.** O edital (3.1.6 ii) define T1 como a
+  atribuição a um analista no campo "responsável" (log `TR` "Transferir
+  Responsável de '' para '…'"). A consulta usa a primeira ida para "Em
+  andamento".
+  - Nos 73 chamados do ciclo atual: 61 no mesmo segundo; 11 com 1 s de
+    diferença; 1 com 7 min (1751789).
+  - O FAIA total não muda (1,13). A regra não foi alterada; fica como
+    divergência documental, pendente do fiscal.
+- **Nove combinações** cobertas em dados reais (cópia de teste de 12 ciclos,
+  2.643 chamados).
+- **Suspensão.** 57 de 73 chamados têm tempo suspenso. O SDM não registra se a
+  suspensão foi justificada e aceita pelo TCU (3.4).
+- **Matriz de rastreabilidade** com 18 itens em
+  `docs/protect4-calculation.md`, seção 15. As páginas citadas foram conferidas
+  no PDF do edital.

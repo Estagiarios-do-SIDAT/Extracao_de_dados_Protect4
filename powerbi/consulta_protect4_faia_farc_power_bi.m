@@ -1336,6 +1336,20 @@ SELECT
     DATEADD(DAY, -1, cic.fim) AS [Fim do Ciclo],
     CONCAT(CONVERT(char(10), cic.inicio, 103), N' a ', CONVERT(char(10), DATEADD(DAY, -1, cic.fim), 103)) AS [Ciclo],
     CASE WHEN cic.fim > @HojeBrasil THEN N'Em andamento' ELSE N'Encerrado' END AS [Situação do Ciclo],
+    -- Competencia financeira (mes-calendario: Edital, Anexo III, 2.2; Termo de
+    -- Contrato, 46.3). Visao SEPARADA do ciclo operacional 25-24: o total de uma
+    -- competencia so e completo se a situacao for 'Completa'.
+    DATEFROMPARTS(YEAR(rf.ref), MONTH(rf.ref), 1) AS [Competência],
+    CONCAT(RIGHT(CONCAT(N'0', MONTH(rf.ref)), 2), N'/', YEAR(rf.ref)) AS [Competência (mês)],
+    CASE WHEN DATEFROMPARTS(YEAR(rf.ref), MONTH(rf.ref), 1) < CONVERT(date, @InicioApuracaoProtect4)
+              THEN N'Parcial: apuração começa em 25/11/2026'
+         WHEN DATEFROMPARTS(YEAR(rf.ref), MONTH(rf.ref), 1) < CONVERT(date, @DataInicio)
+              THEN N'Parcial: início fora do período carregado'
+         WHEN DATEADD(MONTH, 1, DATEFROMPARTS(YEAR(rf.ref), MONTH(rf.ref), 1)) > @HojeBrasil
+              THEN N'Em andamento'
+         WHEN DATEADD(MONTH, 1, DATEFROMPARTS(YEAR(rf.ref), MONTH(rf.ref), 1)) > CONVERT(date, @DataFim)
+              THEN N'Parcial: fim fora do período carregado'
+         ELSE N'Completa' END AS [Situação da Competência],
     m.prioridade AS [Prioridade (número)],
     m.FatorFAIA AS [Fator FAIA],
     m.FatorFARC AS [Fator FARC],
@@ -1433,6 +1447,9 @@ SELECT
     [Fim do Ciclo],
     [Ciclo],
     [Situação do Ciclo],
+    [Competência],
+    [Competência (mês)],
+    [Situação da Competência],
     [Prioridade (número)],
     [Fator FAIA],
     [Fator FARC],
