@@ -77,17 +77,27 @@ A página Documentação do painel deve usar os quatro endereços confirmados (e
   - Não existe grupo "Protect4" no SDM.
   - Nos registros de transferência do `act_log` dos chamados do grupo, o nome de destino é sempre `Fornecedores - A2B`; não há nome histórico alternativo.
 - Os dois contratos são da mesma pessoa jurídica (CNPJ 06.266.214/0001-90). O CNPJ, o nome comercial, a categoria e a conta de abertura **não** são usados para separar contratos.
-- A separação é **temporal**: `@InicioApuracaoProtect4 = 2026-11-25 00:00` (horário de Brasília), nas duas consultas. Evidências:
+- A separação é **temporal, pela abertura original do chamado** (`call_req.open_date`): `@InicioApuracaoProtect4 = 2026-11-25 00:00` (horário de Brasília), nas duas consultas, desde 11/12/2026. Só é elegível o chamado com `open_date >= 25/11/2026 00:00` que também atenda aos critérios de grupo. Evidências da data:
   - o Contrato 34/2020 tem vigência máxima até 24/11/2026 (Contrata TCU);
   - o Contrato 44/2026 foi assinado em 10/11/2026;
   - 25/11/2026 é o início do primeiro ciclo 25–24 integralmente posterior ao contrato anterior.
 - **Período de sobreposição.** Entre 10/11/2026 e 24/11/2026 os dois contratos estavam vigentes. Os eventos desse intervalo ficam com a A2B. Isso é uma decisão técnica documentada, **pendente de confirmação pelo fiscal**, assim como a data efetiva de início da prestação dos serviços. Se essa data mudar, basta alterar a declaração `@InicioApuracaoProtect4` nas duas consultas.
-- **Chamado aberto no contrato anterior e encerrado no novo.**
-  - Na apuração, ele pertence ao ciclo do fechamento, como na A2B. O tempo é o da linha do tempo inteira do chamado no grupo.
-  - A coluna auxiliar `Posse antes do início da apuração` marca esses casos: 31 dos 104 chamados do ciclo 25/11–24/12/2026.
-  - É uma limitação conhecida: o tempo anterior a 25/11/2026 entra no cálculo. Recortá-lo exige decisão do fiscal.
-- **Registrado.** O ciclo e o contrato são os da **primeira** entrada no grupo. Um chamado que entrou no grupo pela primeira vez antes de 25/11/2026 é registro do Contrato 34/2020, mesmo que volte ao grupo depois.
-- **Painel A2B.** A A2B continua com o próprio ciclo 24–23 e com os próprios dados; nada nela foi alterado. Cabe ao usuário decidir se o painel A2B deve deixar de exibir ciclos posteriores a 24/11/2026.
+- **Exemplos de pertencimento** (todos conferidos no SDM, seção 13, validação 14):
+
+  | Caso | Contrato | Nos painéis |
+  |---|---|---|
+  | aberto em 24/11/2026 23:59:59 | 34/2020 (A2B) | fora da Protect4 |
+  | aberto em 25/11/2026 00:00:00 | 44/2026 (Protect4) | elegível |
+  | aberto em 23/11/2026 e encerrado em 27/11/2026 | 34/2020 (A2B) | o encerramento fica fora dos dois painéis (o da A2B está congelado em 24/11/2026) |
+  | aberto depois do corte em outro núcleo e transferido para o grupo | 44/2026 | elegível (ex.: 1751064) |
+  | aberto depois do corte e nunca no grupo | — | excluído (4 362 chamados conferidos, nenhum na saída) |
+  | reentrada no grupo | o da abertura | reentrar não muda o contrato nem reinicia o relógio |
+
+- **Chamado aberto no contrato anterior e encerrado no novo.** Pertence à A2B. Não entra na Protect4: nem o encerramento, nem parte do tempo. O tempo não é dividido entre contratos.
+  - Até 10/12/2026 esses chamados entravam na apuração pelo fechamento (31 dos 104 do ciclo 25/11–24/12/2026, marcados por `Posse antes do início da apuração`). Desde 11/12/2026 ficam fora; a lista está em diagnóstico separado, fora do Git.
+  - A coluna `Posse antes do início da apuração` continua na saída e agora vale sempre `Não`: quem foi aberto depois do corte não pode ter tido posse antes dele.
+- **Registrado.** O ciclo é o da **primeira** entrada no grupo, e o chamado só é registro da Protect4 se a abertura original for a partir de 25/11/2026. Um chamado aberto antes do corte é do Contrato 34/2020, mesmo que entre no grupo pela primeira vez depois.
+- **Painel A2B.** Congelado no histórico de 25/11/2025 a 24/11/2026, pela abertura e pelo fechamento (repositório `Extracao_de_dados_A2B`). Nenhum chamado sai de um painel para o outro.
 
 ## 4. Ciclo de apuração
 
@@ -308,6 +318,7 @@ Todas executadas no SQL Server `bdados-14r`/`mdb` (somente leitura) em 11/12/202
 | 11 | Variante Power BI (blocos de período trocados como no gerador) | resultado idêntico à referência nas duas consultas; janela efetiva [25/11/2026, 25/12/2026) |
 | 12 | `tools/verificar_feriados.ps1` | calendário válido e idêntico aos 3 repositórios irmãos; `.m` em dia com o SQL |
 | 13 | `support/consulta_codigos_fornecedores.sql` antes e depois da renomeação | mesmo hash de conteúdo e resultado idêntico (142 linhas) |
+| 14 | Corte pela abertura original (11/12/2026) | Apuração do ciclo 25/11–24/12/2026: 104 → 73 linhas; os 31 que saem são todos `Posse antes = Sim`; as 73 restantes ficam idênticas em todas as colunas. FAIA total 1,31 → 1,13; FARC total 8,24 → 0,15. Volumetria: Registrado 105 → 105, Encerrado 104 → 73; encerrados I/R = apuração (73). Borda sintética: 23:59:59 → A2B; 00:00:00 e 00:00:01 → Protect4. Casos reais: 1750575 e 1750589 (abertos em 24/11) fora; 1750602 e 1750685 (25/11) dentro; 1750083 (aberto 23/11, encerrado 27/11) fora; 1753799 (reentrada) uma linha por população; 1738877 fora. 33 chamados do grupo abertos antes e encerrados depois do corte: nenhum na saída. |
 
 **Não executado**:
 - carga no Power BI Desktop (aprovação da consulta nativa, modelo, visuais);
@@ -330,6 +341,6 @@ Ver a seção 14.
 4. **Marcos T0/T1/T2**: a mecânica operacional diverge do texto literal (seção 11).
 5. **Calendário de feriados**: `docs/feriados.txt` só tem datas com ano para 2025 e 2026. Os feriados móveis e pontos facultativos de 2027 e 2028 (o contrato vai até 09/11/2028) precisam ser incluídos no calendário compartilhado antes que os ciclos alcancem essas datas.
 6. **Conflito de nomenclatura** das três colunas com "Decision" (seção 9).
-7. **Chamados com posse antes de 25/11/2026**: o tempo anterior entra no cálculo (seção 3).
+7. **Data de corte.** A data de 25/11/2026 00:00 é decisão do usuário. Se o fiscal indicar outra data de início da prestação dos serviços, basta alterar `@InicioApuracaoProtect4` nas duas consultas (seção 3).
 8. **FADI, FAVR, ordens de serviço, teto de 30%, IRAMD/IRAMS**: dependem de fontes fora do SDM e não são calculados.
 9. **Link do Compras.gov.br**: conteúdo não verificado (seção 2). **Contrata TCU do Contrato 44/2026**: não localizado.

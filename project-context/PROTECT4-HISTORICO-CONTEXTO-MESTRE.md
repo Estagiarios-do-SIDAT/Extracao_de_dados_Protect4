@@ -93,3 +93,41 @@ Executadas contra o SDM e listadas em `docs/protect4-calculation.md`, seção 13
   do título do bloco Filtros, com a ação nativa "Limpar todas as
   segmentações". `powerbi/powerbi-query.md` deixou de marcar o botão como
   pendente.
+
+## 2026-12-11 — separação dos contratos pela abertura original
+
+- **Regra.** Só é elegível o chamado com abertura original (`call_req.open_date`)
+  a partir de 25/11/2026 00:00 (Brasília) que também atenda aos critérios de
+  grupo. A data de corte é decisão do usuário.
+  - Aberto antes é do Contrato 34/2020 (A2B), mesmo que seja encerrado ou
+    transferido para o grupo depois.
+  - O tempo nunca é dividido entre contratos e o relógio não é reiniciado.
+- **SQL.**
+  - `queries/consulta_protect4_faia_farc.sql`: `r.open_date >= @InicioApuracaoEpoch`
+    na população de `#P4_Periodo`.
+  - `queries/consulta_protect4_registrados_encerrados.sql`: nova
+    `@InicioApuracaoEpoch` e o mesmo predicado nos dois ramos de candidatos.
+  - Os `.m` foram gerados de novo e `verificar_feriados.ps1` não acusou
+    divergências.
+  - Fórmulas, SLA, calendário e escopo de grupo não mudaram.
+- **Efeito no ciclo 25/11–24/12/2026.**
+  - Apuração: 104 → 73. Saem os 31 chamados com `Posse antes = Sim`; as 73
+    restantes ficam idênticas.
+  - FAIA total: 1,31 → 1,13. Sai 0,18, do SDM 1749745.
+  - FARC total: 8,24 → 0,15. Sai 8,09, do SDM 1698486.
+  - Volumetria: Registrado 105 → 105; Encerrado 104 → 73.
+- **Os 31 "herdados".** Todos foram abertos entre 01/12/2025 e 24/11/2026 e
+  encerrados entre 25/11 e 11/12/2026. São do Contrato 34/2020 e ficam fora dos
+  dois painéis: o da A2B está congelado em 24/11/2026. A lista, com FAIA/FARC
+  antes e depois, está fora do Git, em
+  `Documentos e Relatórios\Auditorias\2026-12-11\`.
+- **Testes de borda.** Detalhes em `docs/protect4-calculation.md`, seção 13,
+  validação 14.
+  - Borda sintética: 23:59:59 → A2B; 00:00:00 → Protect4.
+  - Casos reais: abertura em 24/11 fica fora e em 25/11 entra.
+  - Aberto em 23/11 e encerrado em 27/11: fora.
+  - Transferido de outro núcleo depois do corte: dentro.
+  - Nunca no grupo: fora.
+  - Reentrada: uma linha por população.
+- A pendência "tempo anterior a 25/11/2026 nos chamados que já estavam no
+  grupo" deixou de existir.

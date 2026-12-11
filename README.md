@@ -43,6 +43,8 @@ As consultas só leem o banco `mdb` e só criam tabelas temporárias (`#`).
 
 O ciclo vai do dia 25 às 00:00 (Brasília) até o dia 25 do mês seguinte às 00:00, exclusivo. A A2B usa 24 a 23. Nenhum ciclo anterior a 25/11/2026 é apresentado.
 
+O contrato do chamado é definido pela **abertura original**: só entra chamado aberto a partir de 25/11/2026 00:00 (Brasília). Um chamado aberto antes, mesmo que encerrado ou transferido para o grupo depois, é do Contrato 34/2020 (A2B) e não aparece aqui ([`docs/protect4-calculation.md`](docs/protect4-calculation.md), seção 3).
+
 ## O que não vai para este repositório
 
 Ficam fora (ver [`.gitignore`](.gitignore)):

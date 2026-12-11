@@ -232,8 +232,12 @@ SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
 -- 0xCE4FDD26D5053545BF4A11332BB07485 ('Fornecedores - A2B'), por determinacao
 -- expressa do usuario. Protect4 e o nome do painel e do contrato, nao de um
 -- grupo do SDM. A separacao entre o Contrato 34/2020 (A2B) e o 44/2026 e
--- temporal: so entram fechamentos a partir de @InicioApuracaoProtect4 (bloco
--- de parametros do motor).
+-- pela ABERTURA ORIGINAL do chamado (call_req.open_date): so entram chamados
+-- abertos a partir de @InicioApuracaoProtect4 (25/11/2026 00:00, Brasilia),
+-- alem do criterio de grupo. Aberto antes do corte e sempre da A2B, mesmo que
+-- feche, reabra, seja transferido ou volte ao grupo depois; o tempo de um
+-- chamado nunca e dividido entre os contratos nem o relogio e reiniciado.
+-- O periodo (ciclo) continua sendo escolhido pela data de fechamento.
 --
 -- Ciclo de apuracao: dia 25 de um mes 00:00 ate o dia 25 do mes seguinte 00:00
 -- (exclusivo), horario de Brasilia (UTC-3, sem horario de verao desde 2019).
@@ -438,6 +442,11 @@ SELECT
 INTO #P4_Periodo
 FROM dbo.call_req AS r
 WHERE r.[type] IN ('I', 'R')
+  -- Corte contratual pela ABERTURA ORIGINAL (call_req.open_date, epoch UTC):
+  -- so chamados abertos a partir de 25/11/2026 00:00 (Brasilia) sao do
+  -- Contrato 44/2026. Aberto antes = Contrato 34/2020 (A2B), mesmo que feche,
+  -- reabra ou volte ao grupo depois; o tempo nunca e dividido entre contratos.
+  AND r.open_date >= @InicioApuracaoEpoch
   AND (
         (    @DataReferencia = N'FECHAMENTO'
          AND r.close_date IS NOT NULL

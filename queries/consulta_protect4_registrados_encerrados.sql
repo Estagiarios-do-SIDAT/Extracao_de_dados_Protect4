@@ -13,9 +13,11 @@ SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
 --
 -- Grupo: o MESMO codigo de fornecedor/grupo da A2B no SDM,
 -- 0xCE4FDD26D5053545BF4A11332BB07485 ('Fornecedores - A2B'), por determinacao
--- do usuario. A separacao entre os Contratos 34/2020 (A2B) e 44/2026 e
--- temporal (@InicioApuracaoProtect4), nunca pelo CNPJ, pelo nome, pela
--- categoria ou pela conta que abriu o chamado.
+-- do usuario. A separacao entre os Contratos 34/2020 (A2B) e 44/2026 e pela
+-- ABERTURA ORIGINAL do chamado (call_req.open_date >= @InicioApuracaoProtect4,
+-- 25/11/2026 00:00 Brasilia), nunca pelo CNPJ, pelo nome, pela categoria ou
+-- pela conta que abriu o chamado. Aberto antes do corte e sempre da A2B, mesmo
+-- que entre no grupo, feche, reabra ou volte ao grupo depois.
 --
 -- Regra geral (sem nenhum tratamento especial do COI: sem roster, sem membros,
 -- sem contas tecnicas, sem Task Scheduler/SESUC, Zabbix ou Robo COI, sem filtro
@@ -25,10 +27,12 @@ SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
 --               diretamente no grupo (data = abertura) ou transferido para o
 --               grupo (data = primeira transferencia de grupo para ele). Uma
 --               linha por SDM; reentradas nunca geram novo registro. A data da
---               primeira entrada decide o ciclo e o contrato: primeira entrada
---               antes de @InicioApuracaoProtect4 e registro do Contrato 34/2020
---               (A2B) e nao entra aqui, mesmo que o chamado volte ao grupo
---               depois. Nao depende de o chamado continuar no grupo nem de ter
+--               primeira entrada decide o ciclo (eixo do evento); o contrato e
+--               decidido pela abertura original (condicao adicional): chamado
+--               aberto antes de @InicioApuracaoProtect4 nunca entra aqui. Quem
+--               abre o chamado nao precisa ser do grupo: aberto depois do corte
+--               em outro nucleo e transferido para o grupo entra na primeira
+--               entrada. Nao depende de o chamado continuar no grupo nem de ter
 --               sido encerrado.
 --   ENCERRADO   close_date no periodo, status terminal (mesma lista, por
 --               codigo, das consultas de apuracao) e grupo NO FECHAMENTO = o
@@ -92,6 +96,7 @@ DECLARE @HorasBrasilParaUTC int = 3;
 DECLARE @Epoch datetime2(0) = '1970-01-01 00:00:00';
 DECLARE @IniEpoch int = DATEDIFF(SECOND, @Epoch, DATEADD(HOUR, @HorasBrasilParaUTC, @DataInicio));
 DECLARE @FimEpoch int = DATEDIFF(SECOND, @Epoch, DATEADD(HOUR, @HorasBrasilParaUTC, @DataFim));
+DECLARE @InicioApuracaoEpoch int = DATEDIFF(SECOND, @Epoch, DATEADD(HOUR, @HorasBrasilParaUTC, @InicioApuracaoProtect4));
 
 DECLARE @GrupoA2B     varbinary(16) = 0xCE4FDD26D5053545BF4A11332BB07485; -- Fornecedores - A2B
 DECLARE @GrupoA2BNome nvarchar(200) =
@@ -105,6 +110,7 @@ DECLARE @PadraoTR nvarchar(400) = N'%Transferir Grupo de %para ''' + @GrupoA2BNo
 --     b) alterados no periodo (last_mod_dt), com transferencia para o grupo
 --        A2B no periodo (primeira entrada por transferencia);
 --     c) fechados no periodo, com grupo atual A2B ou alguma transferencia para ele.
+--     Em todos: abertura original (open_date) a partir do corte contratual.
 --     A regra de cada populacao e aplicada nos blocos [4] e [5].
 --------------------------------------------------------------------------------
 IF OBJECT_ID('tempdb..#P4V_Cand') IS NOT NULL DROP TABLE #P4V_Cand;
@@ -113,7 +119,8 @@ SELECT r.id, r.persid, r.ref_num, r.[type], r.priority, r.status, r.category,
        LTRIM(RTRIM(CONVERT(nvarchar(4000), r.summary))) AS resumo
 INTO #P4V_Cand
 FROM dbo.call_req AS r
-WHERE (
+WHERE r.open_date >= @InicioApuracaoEpoch  -- corte contratual pela abertura original
+  AND (
         (r.open_date >= @IniEpoch AND r.open_date < @FimEpoch)
      OR (r.close_date >= @IniEpoch AND r.close_date < @FimEpoch)
       )
@@ -127,6 +134,7 @@ SELECT r.id, r.persid, r.ref_num, r.[type], r.priority, r.status, r.category,
        LTRIM(RTRIM(CONVERT(nvarchar(4000), r.summary)))
 FROM dbo.call_req AS r
 WHERE r.last_mod_dt >= @IniEpoch
+  AND r.open_date >= @InicioApuracaoEpoch  -- corte contratual pela abertura original
   AND EXISTS (SELECT 1 FROM dbo.act_log AS al
               WHERE al.call_req_id = r.persid AND al.[type] = 'TR'
                 AND al.system_time >= @IniEpoch AND al.system_time < @FimEpoch

@@ -10,7 +10,7 @@
 Os `.m` são gerados por `tools/gerar_powerbi_m.ps1` e não devem ser editados à mão.
 
 - **Calendário.** Cada `.m` lê o calendário `feriados.txt` no SharePoint, a mesma configuração `SharePointFeriadosLink` dos outros painéis, e o envia ao SQL como `@Feriados`.
-- **Período.** Só o bloco de período muda em relação à consulta de referência: até 12 ciclos 25–24, incluindo o ciclo em andamento, nunca antes de 25/11/2026. Para mudar a quantidade de ciclos, altere `@QuantidadeCiclos` no SQL-fonte e gere o `.m` de novo.
+- **Período.** Só o bloco de período muda em relação à consulta de referência: até 12 ciclos 25–24, incluindo o ciclo em andamento, nunca antes de 25/11/2026. Nas duas consultas, só entra chamado com abertura original (`open_date`) a partir de 25/11/2026 00:00 (Brasília); o corte fica fora do bloco de período e vale igual na referência e no Power BI. Para mudar a quantidade de ciclos, altere `@QuantidadeCiclos` no SQL-fonte e gere o `.m` de novo.
 - **Consulta nativa.** A primeira atualização pede a aprovação da consulta nativa. Aprove só se o texto for idêntico ao do `.m` do repositório.
 
 ## Modelo e páginas (planejado; ainda não construído)
