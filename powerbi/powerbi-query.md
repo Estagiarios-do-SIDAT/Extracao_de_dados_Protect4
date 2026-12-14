@@ -209,14 +209,16 @@ Construído em 11/12/2026 numa cópia de trabalho local. PBIP e PBIX ficam fora 
 - **Não testado.** O clique nos botões, que no Desktop exige Ctrl+clique, não foi testado porque a janela não pôde receber entrada de mouse e teclado. A ligação de cada botão ao seu marcador e à sua página foi conferida nos arquivos do projeto. Nada foi publicado no serviço.
 
 - **Botão de limpar filtros.** Variante **Estilo=Circular** do componente `Botão Limpar filtro` do Figma (`151:1119`): círculo 24 × 24, borda `#DCDCDC`, só o ícone de funil com X, sem texto visível, no canto direito da linha do título do bloco Filtros. No Power BI, botão transparente 24 × 24 por cima do desenho, com a ação nativa "Limpar todas as segmentações" e a dica "Limpar todas as segmentações de dados nesta página".
-- **Alinhamento do botão (14/12/2026).**
-  - Mudaram as quatro páginas com o bloco "Filtro Ciclo": Visão Geral, Movimentação, Por Tipo e Por Categoria.
-    - O círculo passou de x = 1124 para x = 1228. A borda direita dele fica em 1252, a mesma da tabela da Visão Geral (x 58 + largura 1194) e a mesma do botão "Limpar filtros" do COI.
-    - No Figma, os frames "Filtro Ciclo" foram alargados para 421 e os fundos foram exportados de novo.
-    - Os botões do Power BI mantiveram os mesmos IDs.
-  - A Apuração já estava alinhada (x = 650) e não mudou.
-  - Conferido por coordenadas no projeto e na captura de tela do Desktop: a borda direita do círculo e a do botão do COI ficam no mesmo ponto da página, e o cartão de fundo fica 15 pontos depois, nos dois painéis.
-  - O clique está pendente de validação manual pelo usuário.
+- **Bloco do filtro de ciclo (14/12/2026).**
+  - Páginas: Visão Geral, Movimentação, Por Tipo e Por Categoria, as quatro com o bloco "Filtro Ciclo" herdado do COI. A Apuração não tem esse bloco e não mudou.
+  - **Versão 3 (errada):** o frame "Filtro Ciclo" do Figma foi alargado de 317 para 421 e só o círculo foi movido (x 1124 → 1228). O bloco ficou esticado.
+  - **Versão 5 (correção):** o bloco inteiro foi **movido**, sem mudar de tamanho. No Figma, o frame voltou à largura original de 317 × 65 e passou de x = 846 para x = 950 (+104), com o mesmo padding (14/9), o mesmo espaçamento e o mesmo estilo; a caixa do ciclo e o círculo vão junto (+104). No Power BI, a segmentação de ciclo passou de x = 856 para x = 960, com a mesma largura (259) e altura (32); o botão transparente 24 × 24 fica em x = 1228 (o v2 tinha 1124: também +104), com o mesmo ID, a mesma ação e a mesma dica.
+  - A borda direita do cartão fica em 1267, a mesma do cartão do COI (x 846 + largura 421); a borda direita do círculo, em 1252, a mesma do botão do COI.
+  - Fundos: exportados de novo do Figma (4×). Fora da área do bloco, cada fundo é idêntico, pixel a pixel, ao da versão 2; dentro dela, o bloco é o da versão 2 deslocado 104 pontos (um pixel de antialiasing difere em 9 de 255).
+  - **Versão 6 (divisor):** entre a caixa do ciclo e o círculo entrou a barra vertical do COI: retângulo 1 × 40, cor `#E3E4E7`, opacidade 100%, centrado na altura do cartão (y 12,5 no cartão, 78,5 a 118,5 na página), como o `Divisor` do componente `COI/Filtro Mês-Ano`. O cartão continua 317 × 65 em x = 950; a caixa do ciclo (x 965, largura 249) e o círculo (x 1228, 24 × 24, circular) não se moveram.
+    - **Diferença em relação ao COI, por falta de espaço:** no COI há 14 pontos de cada lado da barra. No cartão da Protect4, sem alargar o cartão nem estreitar a caixa do ciclo, o vão entre a caixa e o círculo é de 14 pontos; a barra ficou no meio dele (x 1220,5 na página), com 6,5 pontos de cada lado. Espessura, altura, cor e opacidade são as do COI.
+    - No Power BI a barra faz parte do fundo; a segmentação (x 960 a 1219) e o botão (x 1228) não a cobrem. Nenhum visual, ação, indicador ou filtro mudou.
+  - Conferido por coordenadas, pelos fundos (a versão 6 difere da 5 só nos 640 pixels da barra, 1 × 40 pontos a 4×) e por captura de tela do Desktop. O clique está pendente de validação manual pelo usuário.
 
 ### Conferência da versão 3 (14/12/2026)
 
@@ -251,3 +253,13 @@ Construído em 11/12/2026 numa cópia de trabalho local. PBIP e PBIX ficam fora 
   - Desktop, cenário B (atualização de 1.178 s): `Ciclo` com 12 ciclos (25/12/2024 a 25/11/2025); `Apuracao Particionada` 2.480 linhas e 13 ciclos; `Apuracao` 2.316 linhas, igual ao SQL de 12 ciclos nas 51 colunas; `Volumetria Particionada` 5.102; `Volumetria` 4.732, igual nas 24 colunas.
   - Fuso: os cenários A e B diferem por um segundo em UTC (02:59:59 e 03:00:00 de 25/11/2025), que em Brasília é a virada de 24 para 25.
 - **Modelo final** (sem dado simulado; atualização de 183 s; consultas nativas aprovadas só depois de conferidas idênticas ao `.m`): `Apuracao` 91 e `Volumetria` 218, iguais ao SQL de 12 ciclos; tabelas físicas iguais ao SQL de armazenamento (51 e 25 colunas). Medidas: Analisados 91, Excedidos FAIA 3, Excedidos FARC 1, Total FAIA 1,13, Total FARC 0,15, Registrados 127, Encerrados 91, Transferidos 58. Reconciliação das tabelas físicas, 10/2026 a 12/2026: igual.
+
+### Conferência da versão 5 (14/12/2026)
+
+- PBIX `painel-protect4-contrato-44-2026-v5-bloco-filtro.pbix`, fora do Git, construído de uma cópia do projeto da versão 4. Mudam só os quatro fundos e a posição `x` das quatro segmentações de ciclo (856 → 960); modelo, medidas, consultas, botões, indicadores e filtros iguais (comparação do JSON do projeto, campo a campo).
+- Atualização no Desktop (política desativada no comando): as quatro tabelas e as medidas iguais às da versão 4.
+
+### Conferência da versão 6 (14/12/2026)
+
+- PBIX `painel-protect4-contrato-44-2026-v6-divisor.pbix`, fora do Git, construído de uma cópia do projeto da versão 5. Mudam só os quatro fundos (a barra divisória); o JSON do relatório e o modelo são iguais aos da versão 5.
+- Atualização no Desktop às 18:13 (política desativada no comando): `Apuracao` e `Apuracao Particionada` iguais às da versão 4, e as medidas de FAIA e FARC também (Analisados 91, Excedidos FAIA 3, Excedidos FARC 1, Total FAIA 1,13, Total FARC 0,15). `Volumetria` passou de 218 para 219 linhas e Registrados de 127 para 128 por movimento real do SDM entre 16:28 e 18:13: o SDM 1756031, aberto às 18:00 de 14/12/2026, e a troca de status de três chamados abertos (1753699, 1754830 e 1755029). Nenhuma diferença vem da mudança visual.

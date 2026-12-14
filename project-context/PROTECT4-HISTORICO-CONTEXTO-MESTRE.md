@@ -245,3 +245,11 @@ Executadas contra o SDM e listadas em `docs/protect4-calculation.md`, seção 13
   - Única diferença: o status de um chamado alterado no SDM entre duas execuções.
 - **Separação documentada** entre pertencimento contratual (abertura original a partir de 25/11/2026), janela de exibição (ciclos 25–24 desde 25/11/2026, que começa no mês anterior ao primeiro mês inteiro) e competência. Nenhum SDM em comum com a A2B.
 - **Pendente:** publicação, gateway e agendamento (dependem de autorização) e o calendário de 2027 (sem portaria publicada).
+
+## 2026-12-14 — bloco do filtro de ciclo (posição e divisor)
+
+- Versão 3: o cartão foi alargado para 421, o que foi um erro.
+- Versão 5: o cartão voltou a 317 × 65 e o bloco inteiro foi movido +104 (cartão, caixa do ciclo, segmentação e círculo). A borda direita, em 1267, coincide com a do COI.
+- Versão 6: entrou a barra divisória do COI (1 × 40, `#E3E4E7`) entre a caixa do ciclo e o círculo. Ela fica centrada no vão de 14 pontos, com 6,5 de cada lado, porque o espaçamento de 14 + 14 do COI exigiria alargar o cartão.
+- Botões, ações, indicadores e filtros sem mudança.
+- O clique está pendente de validação manual pelo usuário.
