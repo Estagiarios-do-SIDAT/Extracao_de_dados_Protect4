@@ -210,3 +210,23 @@ Executadas contra o SDM e listadas em `docs/protect4-calculation.md`, seção 13
   - Desktop com a política: 78 e 184 linhas, iguais ao SQL.
   - Aplicar a política no Desktop pelo XMLA local falha com fonte que exige credencial; a política só roda no serviço, que não foi usado.
 - **Risco documentado.** Partições arquivadas não são recalculadas (status, grupo atual, reabertura). Recomenda-se uma atualização completa depois de cada ciclo fechado.
+
+## 2026-12-14 — revisão da atualização incremental e alinhamento do botão
+
+- **Botão de limpar filtros.**
+  - Nas páginas Visão Geral, Movimentação, Por Tipo e Por Categoria, o círculo foi de x = 1124 para x = 1228. A borda direita dele fica em 1252, alinhada com a tabela e com o botão do COI.
+  - Figma, fundos exportados e o gerador local do PBIP, que fica fora do Git, foram ajustados; os IDs dos visuais foram mantidos.
+  - A Apuração já estava alinhada.
+  - O clique está pendente de validação manual pelo usuário.
+- **Versão 3 do painel**, PBIX fora do Git: atualizada no Desktop com 91 linhas na apuração e 217 na volumetria, iguais ao SQL linha a linha.
+- **Reconciliação.** Novo `tools/reconciliar_particoes.ps1`: compara cada mês do SQL com a partição do modelo e imprime, sem executar, o TMSL das partições divergentes.
+  - Testado na Protect4, no COI e na Decision.
+  - Um teste de controle confirmou que acusa divergência.
+  - Um erro na leitura de colunas binárias, corrigido antes do commit, foi achado nesse teste.
+- **Documentado em `powerbi/powerbi-query.md`:**
+  - retenção: guardar e mostrar são a mesma janela de 12 ciclos; há uma proposta, não implementada, para guardar os 24 ciclos do contrato;
+  - o 13º ciclo nas medidas e exportações;
+  - o fuso do serviço;
+  - por que `DISTINCTCOUNT` e `detectDataChanges` não bastam;
+  - Pro × Premium/XMLA e gateway.
+- **Pendente:** publicação, gateway e agendamento, que dependem de autorização.

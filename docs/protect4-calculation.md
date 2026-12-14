@@ -360,7 +360,7 @@ Ver a seção 14.
 7. **Data de corte.** A data de 25/11/2026 00:00 é decisão do usuário. Se o fiscal indicar outra data de início da prestação dos serviços, basta alterar `@InicioApuracaoProtect4` nas duas consultas (seção 3).
 8. **FADI, FAVR, ordens de serviço, teto de 30%, IRAMD/IRAMS**: dependem de fontes fora do SDM e não são calculados.
 9. **Link do Compras.gov.br**: conteúdo não verificado (seção 2). **Contrata TCU do Contrato 44/2026**: não localizado.
-10. **Atualização incremental.** Partições arquivadas não são recalculadas: `Status`, `Grupo Atual` e as colunas de situação ficam como na última atualização da partição, e um chamado reaberto e encerrado de novo em outro ciclo fica nos dois ciclos até uma atualização completa. Recomenda-se uma atualização completa depois de cada ciclo fechado (`powerbi/powerbi-query.md`, Atualização incremental).
+10. **Atualização incremental.** Partições arquivadas não são recalculadas: `Status`, `Grupo Atual` e as colunas de situação ficam como na última atualização da partição, e um chamado reaberto e encerrado de novo em outro ciclo fica nos dois ciclos até uma atualização completa. Recomenda-se uma atualização completa depois de cada ciclo fechado (`powerbi/powerbi-query.md`, Atualização incremental). Desde 14/12/2026, `tools/reconciliar_particoes.ps1` compara cada partição com o SQL e indica quais atualizar; a retenção de 12 ciclos e a proposta de guardar o contrato inteiro estão na mesma seção.
 
 ## 15. Matriz de rastreabilidade do FAIA/FARC
 
