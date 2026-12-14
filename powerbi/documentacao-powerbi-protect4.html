@@ -42,7 +42,7 @@ Sem aspas duplas neste arquivo: ele e embutido numa string M. -->
 
 <h2 style='font-size:16px;color:#0b3d6b;border-bottom:1px solid #d0d7de;padding-bottom:4px'>4. Ciclo e competência</h2>
 <ul style='margin-top:4px'>
-<li><b>Ciclo operacional:</b> do dia 25 às 00:00 ao dia 25 do mês seguinte às 00:00 (exclusivo). O primeiro ciclo é 25/11/2026 a 24/12/2026. O seletor mostra até 12 ciclos e o ciclo em andamento com a marca (parcial).</li>
+<li><b>Ciclo operacional:</b> do dia 25 às 00:00 ao dia 25 do mês seguinte às 00:00 (exclusivo). O primeiro ciclo é 25/11/2026 a 24/12/2026. O seletor e todos os números mostram até 12 ciclos e o ciclo em andamento com a marca (parcial). Os ciclos mais antigos continuam guardados no modelo (seção 8).</li>
 <li><b>Sem ciclo escolhido</b>, os números mostram o ciclo mais recente.</li>
 <li><b>Competência financeira:</b> o contrato mede por mês-calendário (Edital, Anexo III, 2.2; Termo de Contrato, 46.3). A consulta traz a competência em colunas separadas. <b>Os totais por ciclo não são valores de faturamento.</b></li>
 </ul>
@@ -84,8 +84,9 @@ Sem aspas duplas neste arquivo: ele e embutido numa string M. -->
 
 <h2 style='font-size:16px;color:#0b3d6b;border-bottom:1px solid #d0d7de;padding-bottom:4px'>8. Atualização incremental</h2>
 <ul style='margin-top:4px'>
-<li><b>Um ciclo por partição:</b> a Apuração e a volumetria são guardadas em partições mensais, cada uma com um ciclo 25 a 24 inteiro. Cada atualização refaz os 3 ciclos mais recentes e mantém os anteriores, até 12 meses.</li>
-<li><b>Ciclo arquivado:</b> Status, Grupo Atual e as colunas de situação ficam como estavam na última atualização daquele ciclo. Um chamado reaberto e encerrado de novo em outro ciclo pode aparecer nos dois ciclos até a próxima atualização completa.</li>
+<li><b>Histórico guardado:</b> todos os ciclos desde 25/11/2026 ficam em tabelas ocultas, em partições mensais com um ciclo 25 a 24 inteiro cada. Cada atualização refaz os 3 ciclos mais recentes e mantém os anteriores por 60 meses, o que cobre a vigência (até 09/11/2028) e prorrogações até novembro de 2031. Antes disso, a retenção precisa ser ampliada ou o painel congelado.</li>
+<li><b>Janela mostrada:</b> as tabelas do painel (Apuração e Volumetria) têm só os ciclos do seletor, até 12. Situação do Ciclo, Situação da Competência e Transferências para o grupo no período são recalculadas para essa janela a cada atualização. O histórico inteiro não entra em nenhum número do painel; para auditoria, ele é consultado nas tabelas ocultas Apuracao Particionada e Volumetria Particionada.</li>
+<li><b>Ciclo arquivado:</b> Status e Grupo Atual ficam como estavam na última atualização daquele ciclo. Um chamado reaberto e encerrado de novo em outro ciclo pode aparecer nos dois ciclos até a próxima atualização completa.</li>
 <li><b>Atualização completa:</b> recomendada depois do fechamento de cada ciclo. Ela é feita pelo responsável pelo modelo.</li>
 </ul>
 

@@ -10,26 +10,26 @@
 Os `.m` são gerados por `tools/gerar_powerbi_m.ps1` e não devem ser editados à mão.
 
 - **Calendário.** Cada `.m` lê o calendário `feriados.txt` no SharePoint, a mesma configuração `SharePointFeriadosLink` dos outros painéis, e o envia ao SQL como `@Feriados`.
-- **Período.** Só o bloco de período muda em relação à consulta de referência: até 12 ciclos 25–24, incluindo o ciclo em andamento, nunca antes de 25/11/2026. Nas duas consultas, só entra chamado com abertura original (`open_date`) a partir de 25/11/2026 00:00 (Brasília); o corte fica fora do bloco de período e vale igual na referência e no Power BI. Para mudar a quantidade de ciclos, altere `@QuantidadeCiclos` no SQL-fonte e gere o `.m` de novo.
+- **Período.** Só o bloco de período muda em relação à consulta de referência. Desde 14/12/2026 (versão 4 do PBIX), o Power BI carrega **todos os ciclos 25–24 desde 25/11/2026** até o ciclo em andamento, sem limite móvel: é o histórico físico, guardado nas tabelas ocultas `Apuracao Particionada` e `Volumetria Particionada`. O painel **mostra** até 12 ciclos, incluindo o em andamento: essa janela lógica vem da tabela `Ciclo` (`QuantidadeCiclos = 12` no M dela) e é aplicada nas tabelas calculadas `Apuracao` e `Volumetria` (seção "Histórico físico e janela de 12 ciclos"). Nas duas consultas, só entra chamado com abertura original (`open_date`) a partir de 25/11/2026 00:00 (Brasília); o corte fica fora do bloco de período e vale igual na referência e no Power BI.
 - **Competência.** As duas consultas trazem `Competência`, `Competência (mês)` e `Situação da Competência` (mês-calendário do contrato). É uma visão separada do seletor de ciclo 25–24: só uma competência `Completa` tem o total do mês, e nenhuma das duas é valor de faturamento (`docs/protect4-calculation.md`, seção 4).
 - **Consulta nativa.** A primeira atualização pede a aprovação da consulta nativa. Aprove só se o texto for idêntico ao do `.m` do repositório.
 
 ## Atualização incremental
 
-A política vale para as tabelas `Apuracao` e `Volumetria`. `Ciclo`, `Atualizacao` e `Documentacao` são pequenas e continuam com carga completa.
+A política vale para as tabelas físicas ocultas `Apuracao Particionada` e `Volumetria Particionada`, que guardam o histórico. `Apuracao` e `Volumetria`, usadas pelo painel, são tabelas calculadas sobre elas (seção seguinte). `Ciclo`, `Atualizacao` e `Documentacao` são pequenas e continuam com carga completa.
 
-| | `Apuracao` | `Volumetria` |
+| | `Apuracao Particionada` | `Volumetria Particionada` |
 |---|---|---|
 | Coluna da partição | `Início do Ciclo` | `Início do Ciclo` |
 | Data que define o ciclo da linha | encerramento total do chamado (`close_date`) | data do evento: registro (abertura no grupo ou primeira entrada) ou encerramento |
 | Granularidade | mês: cada partição tem um ciclo 25–24 inteiro, o que começa no dia 25 daquele mês | igual |
-| Arquivar | 12 meses | 12 meses |
+| Arquivar | 60 meses | 60 meses |
 | Atualizar | 3 meses | 3 meses |
 | Detectar alterações | não | não |
 
 - **Parâmetros.**
   - `RangeStart` e `RangeEnd`, tipo Data/Hora, em horário de Brasília, com intervalo semiaberto [RangeStart, RangeEnd).
-  - No Desktop, valem 01/01/2020 e 01/01/2100, isto é, tudo o que a janela de 12 ciclos traz.
+  - No Desktop, valem 01/01/2020 e 01/01/2100, isto é, todo o histórico desde 25/11/2026.
   - Crie os dois em Gerenciar Parâmetros antes de colar o `.m`.
 - **Como o filtro chega ao SQL Server.**
   - A consulta é nativa, com tabelas temporárias, e não dobra (`EnableFolding = false`). Por isso o `.m` passa `RangeStart` e `RangeEnd` como parâmetros de `Value.NativeQuery`, e eles chegam ao SQL Server como `@RangeStart` e `@RangeEnd`.
@@ -39,30 +39,59 @@ A política vale para as tabelas `Apuracao` e `Volumetria`. `Ciclo`, `Atualizaca
   - A linha `-- COLUNA DA PARTICAO:` do SQL-fonte indica ao gerador a coluna desse filtro.
 - **O que a partição não muda.**
   - O corte contratual pela abertura original (25/11/2026) continua valendo; a partição só restringe.
-  - A janela do painel, de até 12 ciclos, continua valendo. Uma partição fora dela volta vazia, sem erro.
+  - O período carregado começa em 25/11/2026. Uma partição anterior volta vazia, sem erro.
   - O histórico anterior à partição continua sendo lido: a linha do tempo de posse, a primeira entrada no grupo e as reentradas vêm do `act_log` desde a abertura do chamado.
-  - `Situação da Competência` e `Transferências para o grupo no período` usam a janela do painel (`@JanelaInicio` e `@JanelaFim`), não a partição. Dão o mesmo valor na carga completa e na partição.
+  - Nas tabelas físicas, `Situação da Competência` e `Transferências para o grupo no período` usam o período carregado (`@JanelaInicio` e `@JanelaFim`), não a partição. Dão o mesmo valor na carga completa e na partição. O painel não usa esses valores: as tabelas calculadas recalculam as duas colunas e `Situação do Ciclo` com a janela de 12 ciclos.
 - **Linhas que mudam depois de arquivadas.** O SQL só roda de novo nas três partições mais recentes. Numa partição arquivada:
-  - `Status`, `Grupo Atual`, `Situação do Ciclo` e `Situação da Competência` ficam como estavam na última atualização daquela partição;
+  - `Status`, `Grupo Atual` e a lista `Entradas no grupo (dias)` ficam como estavam na última atualização daquela partição. `Situação do Ciclo`, `Situação da Competência` e `Transferências para o grupo no período` são recalculadas a cada atualização nas tabelas calculadas, então não ficam velhas, mas a contagem de transferências usa a lista guardada;
   - um chamado reaberto e encerrado de novo em ciclo posterior ganha uma linha no ciclo novo e mantém a linha antiga no ciclo arquivado. Na carga completa, só a nova aparece.
   - Para corrigir, faça uma atualização completa periódica, por exemplo depois de cada ciclo fechado, com a política desativada no ponto de extremidade XMLA, ou publique de novo. A conferência "Sem duplicidade" (página Documentação, item 7) aponta o caso.
-- **Do dia 25 ao fim do mês.**
-  - A janela da consulta anda no dia 25, mas o serviço só descarta a partição mais antiga na virada do mês. Nesses dias, pode ficar carregado um 13º ciclo, completo, que não está na tabela `Ciclo`.
-  - Esse ciclo não aparece no seletor nem nos números do ciclo escolhido.
-  - O gráfico da Visão Geral tem um filtro de visual (`Ciclo (seletor)` não vazio) para não mostrar uma barra em branco.
-  - As medidas, os cartões e as tabelas das páginas filtram pelo ciclo escolhido em `Ciclo` (relacionamento). Sem ciclo escolhido, mostram o ciclo mais recente. A exportação de dados de um visual segue os mesmos filtros, então o 13º ciclo também não sai nas exportações.
-- **Fuso horário do serviço.** A janela de 12 ciclos é calculada no SQL, em horário de Brasília, e não depende do relógio do serviço. Se a atualização agendada ficar em UTC, entre 21h e 24h do último dia do mês o serviço já considera o mês seguinte. Ele cria a partição do mês seguinte, vazia porque o ciclo dela ainda não começou, e descarta a partição mais antiga, que nesse dia já é o 13º ciclo. O painel não muda. Mesmo assim, recomenda-se configurar o fuso (UTC−03:00) Brasília na atualização agendada, como nos outros painéis.
+- **Do dia 25 ao fim do mês.** Com o histórico físico, não existe mais "13º ciclo" carregado a mais: a tabela física tem todos os ciclos, e as tabelas calculadas têm só os ciclos da tabela `Ciclo`. O filtro de visual do gráfico da Visão Geral (`Ciclo (seletor)` não vazio) continua, sem efeito.
+- **Fuso horário do serviço.** A janela de 12 ciclos é calculada no M da tabela `Ciclo` e o período físico no SQL, os dois em horário de Brasília, sem depender do relógio do serviço. O relógio do serviço só decide quando a política cria a partição de um mês novo e quando descarta a mais antiga: em UTC, isso acontece às 21h do último dia do mês em Brasília. Como a partição de um mês só recebe o ciclo que começa no dia 25 dele, a partição nova nasce vazia, e a retenção de 60 meses deixa folga de anos para o descarte. Mesmo assim, recomenda-se configurar o fuso (UTC−03:00) Brasília na atualização agendada, como nos outros painéis.
 
-### Retenção: quantos ciclos ficam guardados
+### Histórico físico e janela de 12 ciclos
 
-- **Hoje.** O SQL traz no máximo 12 ciclos, e a política guarda 12 meses, o que dá um ciclo por partição. Guardar e mostrar são a mesma janela: nenhum ciclo que o painel mostra é descartado pela política, e nenhum ciclo é descartado sem aviso. O 13º ciclo, entre o dia 25 e o fim do mês, é o caso descrito acima.
-- **Quando um ciclo sai.** O contrato começou em 25/11/2026, então só existe um ciclo. O primeiro a sair será o de 25/11/2026 a 24/12/2026, a partir de 25/11/2027. Ele sai porque deixa a janela de 12 ciclos do SQL, e não por causa da política.
-- **Proposta, não implementada.** Se for preciso guardar todos os ciclos do contrato (vigência até 09/11/2028, isto é, 24 ciclos até 24/11/2028) sem mudar o que o painel mostra:
-  - aumentar a janela de carga do SQL (`@QuantidadeCiclos`) e o período arquivado da política para 24 meses ou mais;
-  - manter a tabela `Ciclo` com os 12 ciclos mais recentes. O seletor, as medidas, os cartões e o gráfico da Visão Geral, que já tem o filtro `Ciclo (seletor)` não vazio, continuam mostrando 12 ciclos;
-  - para isso, a tabela `Ciclo` passa a ter regra própria, separada de `@QuantidadeCiclos`.
-  - Os ciclos antigos ficariam no modelo para conferência e para uma eventual página de histórico, que hoje não existe.
-  - A mudança depende de decisão do usuário e do fiscal. Ela aumenta o modelo e o tempo da atualização completa.
+Três coisas diferentes, que não se confundem:
+
+| | O que é | Onde |
+|---|---|---|
+| Retenção física | quantos ciclos ficam guardados no modelo | política das tabelas `Apuracao Particionada` e `Volumetria Particionada`: 60 meses arquivados, 3 atualizados |
+| Janela lógica | quais ciclos o painel mostra: até 12, contando o em andamento, nunca antes de 25/11/2026 | tabela `Ciclo` (M), aplicada nas tabelas calculadas `Apuracao` e `Volumetria` |
+| Competência financeira | mês-calendário do faturamento (`Competência`, `Situação da Competência`) | colunas das duas tabelas; não muda a janela nem o ciclo |
+
+- **Tabelas calculadas.** `Apuracao` e `Volumetria` mantêm os nomes, as colunas, as medidas, o relacionamento com `Ciclo` e os visuais da versão 3. Cada uma é `SELECTCOLUMNS(FILTER(tabela física, Início do Ciclo entre o primeiro e o último ciclo de Ciclo))`. Todas as páginas, medidas, cartões, tabelas e exportações de visuais usam só elas; o histórico adicional não entra em nenhum número do painel.
+- **Colunas recalculadas.** Três colunas dependem da janela ou de hoje e são recalculadas com a mesma regra do SQL, usando a janela da tabela `Ciclo` e o hoje (Brasília) da tabela `Atualizacao`:
+  - `Situação do Ciclo`: "Em andamento" se o fim do ciclo for depois de hoje;
+  - `Situação da Competência`: "Parcial: apuração começa em 25/11/2026", "Parcial: início fora do período carregado" (competência que começa antes do primeiro ciclo mostrado), "Em andamento", "Parcial: fim fora do período carregado" ou "Completa";
+  - `Transferências para o grupo no período` (Volumetria): conta as entradas no grupo dentro da janela, a partir da coluna auxiliar `Entradas no grupo (dias)` (dias das entradas, AAAAMMDD, separados por `|`), que só existe na tabela física.
+- **Quanto tempo o histórico fica.** A política guarda 60 meses a partir do mês da atualização. A partição de novembro de 2026, que tem o primeiro ciclo, fica guardada até as atualizações de novembro de 2031.
+  - Vigência conhecida: 10/11/2026 a 09/11/2028, isto é, 24 ciclos, o último de 25/10/2028 a 24/11/2028. Com 24 meses de retenção, o primeiro ciclo sairia em dezembro de 2028, poucas semanas depois do fim da vigência; por isso não foram escolhidos 24.
+  - 60 meses cobrem a vigência, prorrogações até cinco anos de contrato (até novembro de 2031) e a folga de fuso e calendário.
+- **Ampliação antes de expirar.** Uma política móvel finita não guarda para sempre. Se o contrato for prorrogado além de novembro de 2031, ou se a auditoria pedir mais tempo, **antes de dezembro de 2031**:
+  - aumentar `rollingWindowPeriods` das duas tabelas físicas (Desktop: Atualização incremental; ou TMSL/Tabular Editor no endpoint XMLA);
+  - no Pro, republicar recarrega tudo do SDM; com Premium/PPU, alterar a política e atualizar com `applyRefreshPolicy` cria as partições novas sem perder as que existem.
+  - Partição já descartada só volta com uma carga do SDM, que devolve o estado atual dos chamados, não o de quando foram apurados.
+  - Nada disso está automatizado nem configurado no serviço; o lembrete é deste documento.
+- **Fim do contrato.** Ao fim da vigência (e das prorrogações), congelar como foi feito com a A2B: janela fixa no SQL, versão com fotografia dos valores (dados gravados no PBIX, sem fonte), cópia somente leitura com hash e commit separado. A partir daí o histórico não depende da política.
+- **Histórico integral para auditoria.** A navegação do painel não muda. Para ver todos os ciclos guardados:
+  - Desktop: Exibição de consulta DAX (ou o endpoint XMLA, com Premium/PPU, por exemplo pelo Excel ou SSMS), `EVALUATE 'Apuracao Particionada'` ou `EVALUATE 'Volumetria Particionada'`, filtrando `Início do Ciclo`. Nessas tabelas, as três colunas recalculadas valem para o período inteiro carregado, não para a janela de 12 ciclos;
+  - SQL: a consulta de referência (`queries/`), com `@DataInicio` e `@DataFim` digitados, executada por `tools/executar_consulta.ps1`. Ela relê o SDM no estado atual.
+
+### Pertencimento contratual e janela de exibição
+
+Duas regras separadas, que não se misturam:
+
+| | Data usada | Regra | Decide |
+|---|---|---|---|
+| Pertencimento ao contrato | abertura original do chamado no SDM (`open_date`) | a partir de 25/11/2026 00:00 (Brasília): Contrato n° 44/2026, Protect4. Antes: Contrato n° 34/2020, A2B | se o chamado existe no painel |
+| Janela de exibição | ciclo 25–24 da data de referência: encerramento total (Apuração) ou data do evento (Volumetria) | do ciclo `25/11/2026 a 24/12/2026` até o ciclo em andamento, no máximo 12 | em que ciclo o chamado aparece |
+| Competência | mês-calendário | novembro de 2026 é parcial (só 25 a 30/11) | visão financeira, separada do ciclo |
+
+- **Mês anterior.** O primeiro ciclo começa em 25/11/2026, no mês anterior ao primeiro mês inteiro do contrato (dezembro). Por isso a janela de exibição já traz novembro, para compor o ciclo 25/11 a 24/12 inteiro. Isso não traz chamado do contrato antigo: a regra de pertencimento é aplicada antes, pela abertura original.
+- **Histórico de posse.** Para os chamados da Protect4, o `act_log` é lido desde a abertura do chamado (entrada no grupo, transferências, posse). Isso não muda o pertencimento.
+- **Chamado aberto antes de 25/11/2026 e tratado depois** (encerrado ou transferido ao grupo depois do corte): é da A2B, nunca da Protect4. A A2B mostra esses chamados se forem encerrados até 23/12/2026, no último ciclo da janela de 1 ano e 1 mês dela (`Extracao_de_dados_A2B`, `powerbi/powerbi-query.md`, seção 5). Exemplo: o SDM 1746333, aberto em 10/11/2026 e transferido ao grupo em 25/11/2026.
+- **Sem sobreposição.** Conferido em 14/12/2026: nenhum SDM em comum entre a A2B (2.479 chamados) e a Protect4 (91 na apuração e 127 na volumetria).
+- **Ciclos.** Protect4: do dia 25 ao dia 24 do mês seguinte (25/11 a 24/12, 25/12 a 24/01, ...). A2B: do dia 24 ao dia 23. Convenções confirmadas pelo usuário em 14/12/2026.
 
 ### Reconciliação e atualização completa
 
@@ -91,10 +120,12 @@ A política vale para as tabelas `Apuracao` e `Volumetria`. `Ciclo`, `Atualizaca
 
   ```powershell
   .\tools\reconciliar_particoes.ps1 -ArquivoM .\powerbi\consulta_protect4_faia_farc_power_bi.m `
-      -Xmla <endpoint> -Tabela Apuracao -ColunaParticao 'Início do Ciclo' -Meses 2026-11,2026-12
+      -Xmla <endpoint> -Tabela 'Apuracao Particionada' -ColunaParticao 'Início do Ciclo' -Meses 2026-11,2026-12
   ```
+
+  Desde a versão 4, a reconciliação é feita nas tabelas físicas (`Apuracao Particionada`, `Volumetria Particionada`). Depois de atualizar partições pelo XMLA, rode `{"refresh":{"type":"calculate",...}}` para recalcular as tabelas `Apuracao` e `Volumetria`, como o script lembra no fim.
 - **Rotina recomendada.**
-  - Depois de cada ciclo fechado, rodar a reconciliação nos 12 meses guardados e atualizar as partições divergentes.
+  - Depois de cada ciclo fechado, rodar a reconciliação nos meses guardados (pelo menos os 12 que o painel mostra) e atualizar as partições divergentes.
   - Ou fazer uma atualização completa.
   - O agendamento não foi configurado: depende da publicação, que não foi feita.
 - **Licença e serviço.**
@@ -129,12 +160,14 @@ Construído em 11/12/2026 numa cópia de trabalho local. PBIP e PBIX ficam fora 
 
 | Tabela | Origem | Observação |
 |---|---|---|
-| `Apuracao` | `consulta_protect4_faia_farc_power_bi.m` | 51 colunas da consulta e a coluna calculada `Status das Metas` |
-| `Volumetria` | `consulta_protect4_registrados_encerrados_power_bi.m` | 24 colunas da consulta |
+| `Apuracao` | tabela calculada sobre `Apuracao Particionada` (desde a versão 4) | 51 colunas, as mesmas da consulta, nos ciclos da tabela `Ciclo`, e a coluna calculada `Status das Metas` |
+| `Volumetria` | tabela calculada sobre `Volumetria Particionada` (desde a versão 4) | 24 colunas, as mesmas da consulta, nos ciclos da tabela `Ciclo` |
+| `Apuracao Particionada` (oculta) | `consulta_protect4_faia_farc_power_bi.m` | histórico desde 25/11/2026, com a política de atualização incremental |
+| `Volumetria Particionada` (oculta) | `consulta_protect4_registrados_encerrados_power_bi.m` | idem, mais a coluna auxiliar `Entradas no grupo (dias)` |
 | `Ciclo` | consulta M sem fonte externa | os mesmos ciclos 25–24 das consultas (até 12, nunca antes de 25/11/2026); `Ciclo (seletor)` marca o ciclo em andamento com "(parcial)" |
 | `Atualizacao` | data e hora da atualização, em Brasília | cartão "Última atualização" |
 | `Documentacao` | `powerbi/documentacao-powerbi-protect4.html` | visual HTML Content da página Documentação |
-| `RangeStart`, `RangeEnd` | parâmetros Data/Hora | atualização incremental de `Apuracao` e `Volumetria` (seção anterior) |
+| `RangeStart`, `RangeEnd` | parâmetros Data/Hora | atualização incremental das tabelas físicas (seção anterior) |
 
 - **Relacionamentos.** `Apuracao[Início do Ciclo]` e `Volumetria[Início do Ciclo]` → `Ciclo[Início do Ciclo]`, muitos-para-um, filtro num só sentido. Sem tabelas automáticas de data.
 - **Seletor de ciclo.** Coluna `Ciclo[Ciclo (seletor)]`, ordenada por `Início do Ciclo` (mais recente primeiro) e sincronizada entre as páginas. Sem ciclo escolhido, as medidas e as tabelas mostram o ciclo mais recente carregado, que é o ciclo em andamento.
@@ -199,3 +232,22 @@ Construído em 11/12/2026 numa cópia de trabalho local. PBIP e PBIX ficam fora 
   - em cinco das seis tabelas do COI (`-ArquivoSql`): Encerrados, Satisfação, Diária, por Hora e por Membro. Registrados não foi rodada;
   - na tabela física da Decision (`Consulta Particionada`).
 - **Não testado:** a política no serviço, o agendamento e o clique dos botões.
+
+### Conferência da versão 4 (14/12/2026)
+
+- PBIX `painel-protect4-contrato-44-2026-v4-historico.pbix`, fora do Git: tabelas físicas com retenção de 60 meses e tabelas calculadas com a janela de 12 ciclos. Página e visuais iguais aos da versão 3.
+- **SQL de armazenamento × SQL antigo de 12 ciclos**, com os dados reais (um ciclo): Apuração 91 e Volumetria 218 linhas, iguais em todas as colunas; a coluna nova `Entradas no grupo (dias)` tem tantos dias quanto `Transferências para o grupo no período`.
+- **Cópias de teste, fora do modelo final**, com o início da apuração simulado em 25/11/2024 (cerca de 25 ciclos de dados reais) e "hoje" simulado:
+
+| Cenário | Hoje (Brasília) | Apuração: janela lógica × SQL de 12 ciclos | Volumetria |
+|---|---|---|---|
+| A | 24/11/2025 23:59 (véspera do aniversário do 1º ciclo) | 2.286 linhas, iguais | não rodado (cerca de 9 minutos por consulta; A e B diferem em um segundo, coberto pela Apuração) |
+| B | 25/11/2025 00:00 (aniversário, virada 24/25) | 2.316 linhas, iguais | 4.732 linhas, iguais |
+| C | 01/12/2025 (virada do mês de faturamento) | 2.316 linhas, iguais | 4.732 linhas, iguais |
+| D | 14/12/2026 (hoje real) | 2.453 linhas, iguais | 4.930 linhas; 4.929 iguais; o SDM 1727318 difere só em `Status`, alterado no SDM às 16:27:42 de 14/12/2026, entre as duas execuções (16:19 e 16:54) |
+
+  - A janela lógica de cada cenário foi aplicada sobre a tabela física completa pela mesma regra do DAX.
+  - União das partições (ano, trimestres, meses e partição futura vazia) = carga completa: Apuração 4.933 linhas, Volumetria 10.032, 25 ciclos, sem linha repetida.
+  - Desktop, cenário B (atualização de 1.178 s): `Ciclo` com 12 ciclos (25/12/2024 a 25/11/2025); `Apuracao Particionada` 2.480 linhas e 13 ciclos; `Apuracao` 2.316 linhas, igual ao SQL de 12 ciclos nas 51 colunas; `Volumetria Particionada` 5.102; `Volumetria` 4.732, igual nas 24 colunas.
+  - Fuso: os cenários A e B diferem por um segundo em UTC (02:59:59 e 03:00:00 de 25/11/2025), que em Brasília é a virada de 24 para 25.
+- **Modelo final** (sem dado simulado; atualização de 183 s; consultas nativas aprovadas só depois de conferidas idênticas ao `.m`): `Apuracao` 91 e `Volumetria` 218, iguais ao SQL de 12 ciclos; tabelas físicas iguais ao SQL de armazenamento (51 e 25 colunas). Medidas: Analisados 91, Excedidos FAIA 3, Excedidos FARC 1, Total FAIA 1,13, Total FARC 0,15, Registrados 127, Encerrados 91, Transferidos 58. Reconciliação das tabelas físicas, 10/2026 a 12/2026: igual.

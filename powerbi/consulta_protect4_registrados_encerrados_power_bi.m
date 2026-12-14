@@ -255,17 +255,21 @@ SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
 -- >>> PERIODO POWER BI --------------------------------------------------------
 -- Periodo da consulta do Power BI. Comentado aqui; tools/gerar_powerbi_m.ps1
 -- tira o bloco PERIODO REFERENCIA acima e ativa este.
--- PARAMETRO EDITAVEL: quantos ciclos 25-24 entram, contando o ciclo em
--- andamento. Padrao: 12 (o mesmo da consulta de apuracao). Ciclos anteriores a
--- @InicioApuracaoProtect4 nunca entram.
-DECLARE @QuantidadeCiclos int = 12;
+-- VARIANTE DE ARMAZENAMENTO (atualizacao incremental): TODOS os ciclos 25-24
+-- desde @InicioApuracaoProtect4 (25/11/2026) ate o ciclo em andamento, sem
+-- limite movel. O historico do contrato fica nas tabelas fisicas ocultas do
+-- modelo ('Apuracao Particionada' e 'Volumetria Particionada'). A janela de
+-- 12 ciclos que o painel MOSTRA nao e mais aplicada aqui: ela vem da tabela
+-- Ciclo, e as tabelas calculadas Apuracao e Volumetria filtram o historico
+-- por ela. Ver powerbi/powerbi-query.md, ""Retencao"".
 DECLARE @HojeBrasilPbi date = CONVERT(date, DATEADD(HOUR, -3, SYSUTCDATETIME()));
 DECLARE @InicioCicloAtual date =
     CASE WHEN DAY(@HojeBrasilPbi) >= 25
          THEN DATEFROMPARTS(YEAR(@HojeBrasilPbi), MONTH(@HojeBrasilPbi), 25)
          ELSE DATEADD(MONTH, -1, DATEFROMPARTS(YEAR(@HojeBrasilPbi), MONTH(@HojeBrasilPbi), 25))
     END;
-DECLARE @DataInicio datetime2(0) = CONVERT(datetime2(0), DATEADD(MONTH, -(@QuantidadeCiclos - 1), @InicioCicloAtual));
+-- Inicio: o do contrato. O motor nunca vai antes de @InicioApuracaoProtect4.
+DECLARE @DataInicio datetime2(0) = '2026-11-25 00:00:00';
 DECLARE @DataFim    datetime2(0) = CONVERT(datetime2(0), DATEADD(MONTH, 1, @InicioCicloAtual));
 -- Atualizacao incremental: o Power BI envia @RangeStart e @RangeEnd (horario
 -- de Brasilia, intervalo semiaberto) para cada particao mensal. A particao e
@@ -539,6 +543,16 @@ SELECT
          ELSE N'Completa' END AS [Situação da Competência],
     g.grupo_atual AS [Grupo Atual],
     ISNULL(g.entradas_periodo, 0) AS [Transferências para o grupo no período],
+    -- Auxiliar: dia (Brasilia, AAAAMMDD) de cada entrada no grupo por
+    -- transferencia, em toda a vida do chamado, separados por '|'. O modelo
+    -- usa esta lista para contar as entradas na janela de 12 ciclos do painel,
+    -- que pode ser menor que o periodo carregado.
+    ISNULL(STUFF((
+        SELECT N'|' + CONVERT(nchar(8), CONVERT(date, DATEADD(HOUR, -@HorasBrasilParaUTC, DATEADD(SECOND, t.system_time, @Epoch))), 112)
+        FROM #P4V_TR AS t
+        WHERE t.id = c.id AND t.grupo_para = @GrupoA2BNome AND t.grupo_de <> @GrupoA2BNome
+        ORDER BY t.system_time, t.log_id
+        FOR XML PATH(''), TYPE).value('.', 'nvarchar(max)'), 1, 1, N''), N'') AS [Entradas no grupo (dias)],
     1 AS [Chamados]
 FROM #P4V_Evento AS e
 JOIN #P4V_Cand AS c

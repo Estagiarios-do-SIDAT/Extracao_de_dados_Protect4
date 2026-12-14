@@ -230,3 +230,18 @@ Executadas contra o SDM e listadas em `docs/protect4-calculation.md`, seção 13
   - por que `DISTINCTCOUNT` e `detectDataChanges` não bastam;
   - Pro × Premium/XMLA e gateway.
 - **Pendente:** publicação, gateway e agendamento, que dependem de autorização.
+
+## 2026-12-14 — histórico físico, janela de 12 ciclos e pertencimento contratual
+
+- **Retenção (versão 4 do PBIX, fora do Git).**
+  - Tabelas físicas ocultas `Apuracao Particionada` e `Volumetria Particionada`, com política de 60 meses arquivados e 3 atualizados, alimentadas pela variante de armazenamento do SQL, sem limite de 12 ciclos.
+  - `Apuracao` e `Volumetria` passam a ser tabelas calculadas com a janela lógica de 12 ciclos da tabela `Ciclo`; `Situação do Ciclo`, `Situação da Competência` e `Transferências para o grupo no período` são recalculadas.
+  - Nova coluna auxiliar `Entradas no grupo (dias)` na volumetria.
+  - Por que 60 meses e não 24, ampliação antes de expirar, congelamento no fim do contrato e consulta do histórico integral: `powerbi/powerbi-query.md`.
+- **Testes.** Cópias isoladas com início simulado em 25/11/2024 (cerca de 25 ciclos), nunca no modelo final:
+  - aniversário do primeiro ciclo, virada 24/25, fuso e mês de faturamento;
+  - união das partições igual à carga completa;
+  - Desktop no cenário B.
+  - Única diferença: o status de um chamado alterado no SDM entre duas execuções.
+- **Separação documentada** entre pertencimento contratual (abertura original a partir de 25/11/2026), janela de exibição (ciclos 25–24 desde 25/11/2026, que começa no mês anterior ao primeiro mês inteiro) e competência. Nenhum SDM em comum com a A2B.
+- **Pendente:** publicação, gateway e agendamento (dependem de autorização) e o calendário de 2027 (sem portaria publicada).

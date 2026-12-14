@@ -268,10 +268,13 @@ SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
 -- Periodo da consulta do Power BI (powerbi/consulta_protect4_faia_farc_power_bi.m).
 -- Aqui fica comentado e nao e executado: tools/gerar_powerbi_m.ps1 tira o
 -- bloco PERIODO REFERENCIA acima e ativa este.
--- PARAMETRO EDITAVEL: quantos ciclos 25-24 entram, contando o ciclo em
--- andamento. Padrao: 12. Ciclos anteriores a @InicioApuracaoProtect4 nunca
--- entram, qualquer que seja o numero. E o unico numero que muda o periodo.
-DECLARE @QuantidadeCiclos int = 12;
+-- VARIANTE DE ARMAZENAMENTO (atualizacao incremental): TODOS os ciclos 25-24
+-- desde @InicioApuracaoProtect4 (25/11/2026) ate o ciclo em andamento, sem
+-- limite movel. O historico do contrato fica nas tabelas fisicas ocultas do
+-- modelo ('Apuracao Particionada' e 'Volumetria Particionada'). A janela de
+-- 12 ciclos que o painel MOSTRA nao e mais aplicada aqui: ela vem da tabela
+-- Ciclo, e as tabelas calculadas Apuracao e Volumetria filtram o historico
+-- por ela. Ver powerbi/powerbi-query.md, ""Retencao"".
 
 DECLARE @DataReferencia nvarchar(20) = N'FECHAMENTO';
 
@@ -284,7 +287,8 @@ DECLARE @InicioCicloAtual date =
          THEN DATEFROMPARTS(YEAR(@HojeBrasilPbi), MONTH(@HojeBrasilPbi), 25)
          ELSE DATEADD(MONTH, -1, DATEFROMPARTS(YEAR(@HojeBrasilPbi), MONTH(@HojeBrasilPbi), 25))
     END;
-DECLARE @DataInicio datetime2(0) = CONVERT(datetime2(0), DATEADD(MONTH, -(@QuantidadeCiclos - 1), @InicioCicloAtual));
+-- Inicio: o do contrato. O motor nunca vai antes de @InicioApuracaoProtect4.
+DECLARE @DataInicio datetime2(0) = '2026-11-25 00:00:00';
 DECLARE @DataFim    datetime2(0) = CONVERT(datetime2(0), DATEADD(MONTH, 1, @InicioCicloAtual));
 -- Atualizacao incremental: o Power BI envia @RangeStart e @RangeEnd (horario
 -- de Brasilia, intervalo semiaberto) para cada particao mensal. A particao e
