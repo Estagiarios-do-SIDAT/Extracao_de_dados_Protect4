@@ -5,10 +5,10 @@ Sem aspas duplas neste arquivo: ele e embutido numa string M. -->
 
 <h1 style='font-size:20px;margin:0 0 4px 0;color:#0b3d6b'>Painel de Indicadores — Protect4</h1>
 <p style='margin:0 0 4px 0;color:#57606a'>CONTRATO n° 44/2026 SEGEDAM · Ciclo de 25 a 24 · Apuração desde 25/11/2026</p>
-<p style='margin:0 0 12px 0;color:#57606a'>Regras do painel e referências oficiais. Atualizado em 11/12/2026.</p>
+<p style='margin:0 0 12px 0;color:#57606a'>Regras do painel e referências oficiais. Atualizado em 15/12/2026.</p>
 
 <div style='background:#eef5fc;border-left:4px solid #0b5cad;padding:10px 12px;margin:0 0 16px 0'>
-<b>Em uma linha:</b> o painel mostra a apuração de FAIA e FARC e a volumetria do grupo Fornecedores - A2B para os chamados <b>abertos a partir de 25/11/2026 00:00</b> (horário de Brasília), por ciclo de 25 a 24. O ciclo em andamento aparece marcado como parcial.
+<b>Em uma linha:</b> o painel mostra a apuração de FAIA e FARC e a volumetria do grupo Fornecedores - A2B para os chamados <b>abertos a partir de 25/11/2026 00:00</b> (horário de Brasília), por ciclo de 25 a 24. Enquanto o primeiro ciclo não termina, ele aparece com a marca (parcial); a partir de 25/12/2026 o painel mostra só ciclos fechados.
 </div>
 
 <h2 style='font-size:16px;color:#0b3d6b;border-bottom:1px solid #d0d7de;padding-bottom:4px'>1. Contrato</h2>
@@ -35,15 +35,16 @@ Sem aspas duplas neste arquivo: ele e embutido numa string M. -->
 <ul style='margin-top:4px'>
 <li><b>Contrato pela abertura original:</b> só chamados abertos a partir de 25/11/2026 00:00 (Brasília). Aberto antes é do Contrato 34/2020 (painel A2B), mesmo que seja encerrado ou transferido para o grupo depois. O tempo nunca é dividido entre contratos. A data de corte é decisão do usuário, pendente de confirmação pelo fiscal.</li>
 <li><b>Grupo:</b> Fornecedores - A2B, o mesmo grupo do contrato anterior.</li>
-<li><b>Registrado:</b> primeira entrada no grupo (aberto no grupo ou transferido para ele pela primeira vez). Reentrada não gera novo registro.</li>
+<li><b>Registrado:</b> primeira entrada no grupo, de uma de três formas: <b>criado no grupo</b>; <b>criado por automação</b> (chamado criado pela Interface CMD já com o grupo Fornecedores - A2B, registrado na abertura); ou <b>transferido para o grupo</b> pela primeira vez. Conta uma vez por chamado; reentrada não gera novo registro. Criado por automação para outro grupo e depois transferido conta como transferido. A coluna <b>Forma de Registro na Protect4</b> mostra qual foi.</li>
 <li><b>Encerrado:</b> fechado com status terminal estando no grupo.</li>
 <li><b>Apuração:</b> Incidentes e Solicitações encerrados no grupo. Problema fica só na volumetria.</li>
 </ul>
 
 <h2 style='font-size:16px;color:#0b3d6b;border-bottom:1px solid #d0d7de;padding-bottom:4px'>4. Ciclo e competência</h2>
 <ul style='margin-top:4px'>
-<li><b>Ciclo operacional:</b> do dia 25 às 00:00 ao dia 25 do mês seguinte às 00:00 (exclusivo). O primeiro ciclo é 25/11/2026 a 24/12/2026. O seletor e todos os números mostram até 12 ciclos e o ciclo em andamento com a marca (parcial). Os ciclos mais antigos continuam guardados no modelo (seção 8).</li>
-<li><b>Sem ciclo escolhido</b>, os números mostram o ciclo mais recente.</li>
+<li><b>Ciclo operacional:</b> do dia 25 às 00:00 ao dia 25 do mês seguinte às 00:00 (exclusivo), horário de Brasília. O primeiro ciclo é 25/11/2026 a 24/12/2026.</li>
+<li><b>Ciclos exibidos (regra única para seletor, gráficos, tabelas e totais):</b> até o fim do primeiro ciclo, só ele aparece, como <b>25/11/2026 a 24/12/2026 (parcial)</b>. A partir de 25/12/2026 00:00 aparecem só ciclos <b>fechados</b>, os 12 mais recentes; o ciclo em andamento não aparece em nenhum lugar, nem com o filtro limpo. O ciclo seguinte aparece a partir de 25/01/2027. A regra vale no momento da atualização: o painel muda de ciclo na primeira atualização a partir do dia 25.</li>
+<li><b>Sem ciclo escolhido</b>, os números mostram o ciclo exibido mais recente. Nenhum ciclo anterior a 25/11/2026 nem futuro aparece.</li>
 <li><b>Competência financeira:</b> o contrato mede por mês-calendário (Edital, Anexo III, 2.2; Termo de Contrato, 46.3). A consulta traz a competência em colunas separadas. <b>Os totais por ciclo não são valores de faturamento.</b></li>
 </ul>
 
@@ -82,12 +83,20 @@ Sem aspas duplas neste arquivo: ele e embutido numa string M. -->
 <li><b>Corte:</b> nenhuma Data de Abertura anterior a 25/11/2026.</li>
 </ol>
 
-<h2 style='font-size:16px;color:#0b3d6b;border-bottom:1px solid #d0d7de;padding-bottom:4px'>8. Atualização incremental</h2>
+<h2 style='font-size:16px;color:#0b3d6b;border-bottom:1px solid #d0d7de;padding-bottom:4px'>8. Páginas</h2>
 <ul style='margin-top:4px'>
-<li><b>Histórico guardado:</b> todos os ciclos desde 25/11/2026 ficam em tabelas ocultas, em partições mensais com um ciclo 25 a 24 inteiro cada. Cada atualização refaz os 3 ciclos mais recentes e mantém os anteriores por 60 meses, o que cobre a vigência (até 09/11/2028) e prorrogações até novembro de 2031. Antes disso, a retenção precisa ser ampliada ou o painel congelado.</li>
-<li><b>Janela mostrada:</b> as tabelas do painel (Apuração e Volumetria) têm só os ciclos do seletor, até 12. Situação do Ciclo, Situação da Competência e Transferências para o grupo no período são recalculadas para essa janela a cada atualização. O histórico inteiro não entra em nenhum número do painel; para auditoria, ele é consultado nas tabelas ocultas Apuracao Particionada e Volumetria Particionada.</li>
-<li><b>Ciclo arquivado:</b> Status e Grupo Atual ficam como estavam na última atualização daquele ciclo. Um chamado reaberto e encerrado de novo em outro ciclo pode aparecer nos dois ciclos até a próxima atualização completa.</li>
-<li><b>Atualização completa:</b> recomendada depois do fechamento de cada ciclo. Ela é feita pelo responsável pelo modelo.</li>
+<li><b>Consolidado por Ciclo:</b> totais de Registrados e Encerrados. <b>Gráfico</b>: Registrados (verde) e Encerrados (azul) por ciclo. <b>Tabela</b>: botões <b>Registrados</b> e <b>Encerrados</b>, cada um com a sua lista de chamados, que pode ser exportada.</li>
+<li><b>Movimentação:</b> Registrados e Encerrados por dia. <b>Gráfico</b> com as duas séries ou <b>Tabela</b> Dia | Registrados | Encerrados, com uma linha por dia do ciclo (dias sem evento com zero, sem dias futuros) e total.</li>
+<li><b>Por Tipo:</b> <b>Gráfico</b> com Registrados em cima e Encerrados embaixo, ou <b>Tabela</b> Tipo | Registrados | Encerrados, com total.</li>
+<li><b>Por Categoria:</b> tabela de todas as categorias pela métrica escolhida (Registrados ou Encerrados), em ordem decrescente, com rolagem.</li>
+<li>Os botões Gráfico/Tabela e Registrados/Encerrados não mudam o ciclo escolhido.</li>
+</ul>
+
+<h2 style='font-size:16px;color:#0b3d6b;border-bottom:1px solid #d0d7de;padding-bottom:4px'>9. Carga completa e feriados</h2>
+<ul style='margin-top:4px'>
+<li><b>Sem atualização incremental</b> (desde 15/12/2026): a cada atualização as consultas são lidas inteiras, com todos os ciclos desde 25/11/2026, sem corte. Assim o arquivo completo do painel pode ser baixado do Serviço.</li>
+<li><b>Histórico guardado:</b> todos os ciclos ficam nas tabelas ocultas Apuracao Historico e Volumetria Historico. As tabelas do painel (Apuração e Volumetria) têm só os ciclos exibidos. Situação do Ciclo, Situação da Competência e Transferências para o grupo no período são recalculadas para esses ciclos a cada atualização.</li>
+<li><b>Feriados:</b> ficam na consulta <b>FeriadosTCU</b> do próprio painel (Transformar dados › FeriadosTCU › Editor Avançado › editar ou colar o calendário › Concluído › Fechar e aplicar › Atualizar › salvar). Nenhuma consulta lê arquivo, SharePoint ou endereço web. O calendário é o mesmo dos painéis Virtual TI, Decision e A2B.</li>
 </ul>
 
 <p style='margin-top:16px;color:#57606a;font-size:12px'>Regras completas: repositório interno de manutenção da Protect4, docs/protect4-calculation.md.</p>

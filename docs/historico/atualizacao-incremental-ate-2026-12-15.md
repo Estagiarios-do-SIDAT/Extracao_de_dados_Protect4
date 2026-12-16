@@ -1,0 +1,149 @@
+# Histórico — atualização incremental (14/12/2026 a 15/12/2026)
+
+> **Não vale mais.** Em 15/12/2026 a atualização incremental foi retirada do
+> modelo (política, `RangeStart`/`RangeEnd` e partições), para o PBIX completo
+> poder ser baixado do Power BI Service. O painel volta a fazer carga completa a
+> cada atualização (ver `powerbi/powerbi-query.md`, seção "Carga completa (sem
+> atualização incremental)"). O texto abaixo é a seção como estava antes da
+> retirada, guardada só como registro. O script `tools/reconciliar_particoes.ps1`
+> foi movido para `tools/historico/`.
+
+## Atualização incremental
+
+A política vale para as tabelas físicas ocultas `Apuracao Particionada` e `Volumetria Particionada`, que guardam o histórico. `Apuracao` e `Volumetria`, usadas pelo painel, são tabelas calculadas sobre elas (seção seguinte). `Ciclo`, `Atualizacao` e `Documentacao` são pequenas e continuam com carga completa.
+
+| | `Apuracao Particionada` | `Volumetria Particionada` |
+|---|---|---|
+| Coluna da partição | `Início do Ciclo` | `Início do Ciclo` |
+| Data que define o ciclo da linha | encerramento total do chamado (`close_date`) | data do evento: registro (abertura no grupo ou primeira entrada) ou encerramento |
+| Granularidade | mês: cada partição tem um ciclo 25–24 inteiro, o que começa no dia 25 daquele mês | igual |
+| Arquivar | 60 meses | 60 meses |
+| Atualizar | 3 meses | 3 meses |
+| Detectar alterações | não | não |
+
+- **Parâmetros.**
+  - `RangeStart` e `RangeEnd`, tipo Data/Hora, em horário de Brasília, com intervalo semiaberto [RangeStart, RangeEnd).
+  - No Desktop, valem 01/01/2020 e 01/01/2100, isto é, todo o histórico desde 25/11/2026.
+  - Crie os dois em Gerenciar Parâmetros antes de colar o `.m`.
+- **Como o filtro chega ao SQL Server.**
+  - A consulta é nativa, com tabelas temporárias, e não dobra (`EnableFolding = false`). Por isso o `.m` passa `RangeStart` e `RangeEnd` como parâmetros de `Value.NativeQuery`, e eles chegam ao SQL Server como `@RangeStart` e `@RangeEnd`.
+  - O bloco de período do Power BI converte cada parâmetro no primeiro dia 25, 00:00, igual ou posterior a ele (`@ParticaoInicio` e `@ParticaoFim`), e com isso restringe `@DataInicio` e `@DataFim`.
+  - A conversão de Brasília para o epoch UTC do SDM continua no SQL (+3 h), como antes.
+  - Depois, o `.m` filtra de novo `Início do Ciclo` no mesmo intervalo, para que nenhuma linha caia em duas partições.
+  - A linha `-- COLUNA DA PARTICAO:` do SQL-fonte indica ao gerador a coluna desse filtro.
+- **O que a partição não muda.**
+  - O corte contratual pela abertura original (25/11/2026) continua valendo; a partição só restringe.
+  - O período carregado começa em 25/11/2026. Uma partição anterior volta vazia, sem erro.
+  - O histórico anterior à partição continua sendo lido: a linha do tempo de posse, a primeira entrada no grupo e as reentradas vêm do `act_log` desde a abertura do chamado.
+  - Nas tabelas físicas, `Situação da Competência` e `Transferências para o grupo no período` usam o período carregado (`@JanelaInicio` e `@JanelaFim`), não a partição. Dão o mesmo valor na carga completa e na partição. O painel não usa esses valores: as tabelas calculadas recalculam as duas colunas e `Situação do Ciclo` com a janela de 12 ciclos.
+- **Linhas que mudam depois de arquivadas.** O SQL só roda de novo nas três partições mais recentes. Numa partição arquivada:
+  - `Status`, `Grupo Atual` e a lista `Entradas no grupo (dias)` ficam como estavam na última atualização daquela partição. `Situação do Ciclo`, `Situação da Competência` e `Transferências para o grupo no período` são recalculadas a cada atualização nas tabelas calculadas, então não ficam velhas, mas a contagem de transferências usa a lista guardada;
+  - um chamado reaberto e encerrado de novo em ciclo posterior ganha uma linha no ciclo novo e mantém a linha antiga no ciclo arquivado. Na carga completa, só a nova aparece.
+  - Para corrigir, faça uma atualização completa periódica, por exemplo depois de cada ciclo fechado, com a política desativada no ponto de extremidade XMLA, ou publique de novo. A conferência "Sem duplicidade" (página Documentação, item 7) aponta o caso.
+- **Do dia 25 ao fim do mês.** Com o histórico físico, não existe mais "13º ciclo" carregado a mais: a tabela física tem todos os ciclos, e as tabelas calculadas têm só os ciclos da tabela `Ciclo`. O filtro de visual do gráfico da Visão Geral (`Ciclo (seletor)` não vazio) continua, sem efeito.
+- **Fuso horário do serviço.** A janela de 12 ciclos é calculada no M da tabela `Ciclo` e o período físico no SQL, os dois em horário de Brasília, sem depender do relógio do serviço. O relógio do serviço só decide quando a política cria a partição de um mês novo e quando descarta a mais antiga: em UTC, isso acontece às 21h do último dia do mês em Brasília. Como a partição de um mês só recebe o ciclo que começa no dia 25 dele, a partição nova nasce vazia, e a retenção de 60 meses deixa folga de anos para o descarte. Mesmo assim, recomenda-se configurar o fuso (UTC−03:00) Brasília na atualização agendada, como nos outros painéis.
+
+### Histórico físico e janela de 12 ciclos
+
+Três coisas diferentes, que não se confundem:
+
+| | O que é | Onde |
+|---|---|---|
+| Retenção física | quantos ciclos ficam guardados no modelo | política das tabelas `Apuracao Particionada` e `Volumetria Particionada`: 60 meses arquivados, 3 atualizados |
+| Janela lógica | quais ciclos o painel mostra: até 12, contando o em andamento, nunca antes de 25/11/2026 | tabela `Ciclo` (M), aplicada nas tabelas calculadas `Apuracao` e `Volumetria` |
+| Competência financeira | mês-calendário do faturamento (`Competência`, `Situação da Competência`) | colunas das duas tabelas; não muda a janela nem o ciclo |
+
+- **Tabelas calculadas.** `Apuracao` e `Volumetria` mantêm os nomes, as colunas, as medidas, o relacionamento com `Ciclo` e os visuais da versão 3. Cada uma é `SELECTCOLUMNS(FILTER(tabela física, Início do Ciclo entre o primeiro e o último ciclo de Ciclo))`. Todas as páginas, medidas, cartões, tabelas e exportações de visuais usam só elas; o histórico adicional não entra em nenhum número do painel.
+- **Colunas recalculadas.** Três colunas dependem da janela ou de hoje e são recalculadas com a mesma regra do SQL, usando a janela da tabela `Ciclo` e o hoje (Brasília) da tabela `Atualizacao`:
+  - `Situação do Ciclo`: "Em andamento" se o fim do ciclo for depois de hoje;
+  - `Situação da Competência`: "Parcial: apuração começa em 25/11/2026", "Parcial: início fora do período carregado" (competência que começa antes do primeiro ciclo mostrado), "Em andamento", "Parcial: fim fora do período carregado" ou "Completa";
+  - `Transferências para o grupo no período` (Volumetria): conta as entradas no grupo dentro da janela, a partir da coluna auxiliar `Entradas no grupo (dias)` (dias das entradas, AAAAMMDD, separados por `|`), que só existe na tabela física.
+- **Quanto tempo o histórico fica.** A política guarda 60 meses a partir do mês da atualização. A partição de novembro de 2026, que tem o primeiro ciclo, fica guardada até as atualizações de novembro de 2031.
+  - Vigência conhecida: 10/11/2026 a 09/11/2028, isto é, 24 ciclos, o último de 25/10/2028 a 24/11/2028. Com 24 meses de retenção, o primeiro ciclo sairia em dezembro de 2028, poucas semanas depois do fim da vigência; por isso não foram escolhidos 24.
+  - 60 meses cobrem a vigência, prorrogações até cinco anos de contrato (até novembro de 2031) e a folga de fuso e calendário.
+- **Ampliação antes de expirar.** Uma política móvel finita não guarda para sempre. Se o contrato for prorrogado além de novembro de 2031, ou se a auditoria pedir mais tempo, **antes de dezembro de 2031**:
+  - aumentar `rollingWindowPeriods` das duas tabelas físicas (Desktop: Atualização incremental; ou TMSL/Tabular Editor no endpoint XMLA);
+  - no Pro, republicar recarrega tudo do SDM; com Premium/PPU, alterar a política e atualizar com `applyRefreshPolicy` cria as partições novas sem perder as que existem.
+  - Partição já descartada só volta com uma carga do SDM, que devolve o estado atual dos chamados, não o de quando foram apurados.
+  - Nada disso está automatizado nem configurado no serviço; o lembrete é deste documento.
+- **Fim do contrato.** Ao fim da vigência (e das prorrogações), congelar como foi feito com a A2B: janela fixa no SQL, versão com fotografia dos valores (dados gravados no PBIX, sem fonte), cópia somente leitura com hash e commit separado. A partir daí o histórico não depende da política.
+- **Histórico integral para auditoria.** A navegação do painel não muda. Para ver todos os ciclos guardados:
+  - Desktop: Exibição de consulta DAX (ou o endpoint XMLA, com Premium/PPU, por exemplo pelo Excel ou SSMS), `EVALUATE 'Apuracao Particionada'` ou `EVALUATE 'Volumetria Particionada'`, filtrando `Início do Ciclo`. Nessas tabelas, as três colunas recalculadas valem para o período inteiro carregado, não para a janela de 12 ciclos;
+  - SQL: a consulta de referência (`queries/`), com `@DataInicio` e `@DataFim` digitados, executada por `tools/executar_consulta.ps1`. Ela relê o SDM no estado atual.
+
+### Pertencimento contratual e janela de exibição
+
+Duas regras separadas, que não se misturam:
+
+| | Data usada | Regra | Decide |
+|---|---|---|---|
+| Pertencimento ao contrato | abertura original do chamado no SDM (`open_date`) | a partir de 25/11/2026 00:00 (Brasília): Contrato n° 44/2026, Protect4. Antes: Contrato n° 34/2020, A2B | se o chamado existe no painel |
+| Janela de exibição | ciclo 25–24 da data de referência: encerramento total (Apuração) ou data do evento (Volumetria) | do ciclo `25/11/2026 a 24/12/2026` até o ciclo em andamento, no máximo 12 | em que ciclo o chamado aparece |
+| Competência | mês-calendário | novembro de 2026 é parcial (só 25 a 30/11) | visão financeira, separada do ciclo |
+
+- **Mês anterior.** O primeiro ciclo começa em 25/11/2026, no mês anterior ao primeiro mês inteiro do contrato (dezembro). Por isso a janela de exibição já traz novembro, para compor o ciclo 25/11 a 24/12 inteiro. Isso não traz chamado do contrato antigo: a regra de pertencimento é aplicada antes, pela abertura original.
+- **Histórico de posse.** Para os chamados da Protect4, o `act_log` é lido desde a abertura do chamado (entrada no grupo, transferências, posse). Isso não muda o pertencimento.
+- **Chamado aberto antes de 25/11/2026 e tratado depois** (encerrado ou transferido ao grupo depois do corte): é da A2B, nunca da Protect4. A A2B mostra esses chamados se forem encerrados até 23/12/2026, no último ciclo da janela de 1 ano e 1 mês dela (`Extracao_de_dados_A2B`, `powerbi/powerbi-query.md`, seção 5). Exemplo: o SDM 1746333, aberto em 10/11/2026 e transferido ao grupo em 25/11/2026.
+- **Sem sobreposição.** Conferido em 14/12/2026: nenhum SDM em comum entre a A2B (2.479 chamados) e a Protect4 (91 na apuração e 127 na volumetria).
+- **Ciclos.** Protect4: do dia 25 ao dia 24 do mês seguinte (25/11 a 24/12, 25/12 a 24/01, ...). A2B: do dia 24 ao dia 23. Convenções confirmadas pelo usuário em 14/12/2026.
+
+### Reconciliação e atualização completa
+
+- **Por que é preciso.** Uma partição arquivada não é lida de novo. O SDM pode mudar depois:
+  - reabertura;
+  - encerramento retroativo;
+  - troca de grupo;
+  - correção de log;
+  - pesquisa respondida tarde;
+  - exclusão.
+
+  Quando isso acontece, a partição fica diferente de uma carga completa.
+  - Contar SDM distintos (`DISTINCTCOUNT`) só acha a duplicidade. Não acha valor alterado, linha excluída nem linha que mudou de ciclo.
+  - A detecção de alterações da política (`detectDataChanges`) relê uma partição quando muda o maior valor de uma coluna de data dela.
+    - Ela não vê linhas excluídas.
+    - Não vê a linha que saiu da partição: a linha some da consulta da partição antiga, cujo maior valor não muda.
+    - As consultas também não devolvem uma coluna de última alteração. `call_req.last_mod_dt` existiria, mas não cobre as colunas que vêm do `act_log` e de outras tabelas.
+
+    Por isso continua desligada.
+- **Script.** `tools/reconciliar_particoes.ps1` compara, mês a mês, o que o SQL devolve hoje com o que está guardado no modelo.
+  - Fonte: roda a consulta do `.m` com `@RangeStart`/`@RangeEnd` do mês, só leitura.
+  - Destino: lê as linhas do mesmo mês na tabela, pelo endpoint XMLA.
+  - Compara todas as colunas em comum, sem diferenciar maiúsculas nem espaço final, como o VertiPaq guarda.
+  - Lista os meses divergentes e imprime o comando TMSL para atualizar só essas partições. O script não executa o comando.
+  - Com `-Detalhe`, mostra até três linhas de cada lado.
+
+  ```powershell
+  .\tools\reconciliar_particoes.ps1 -ArquivoM .\powerbi\consulta_protect4_faia_farc_power_bi.m `
+      -Xmla <endpoint> -Tabela 'Apuracao Particionada' -ColunaParticao 'Início do Ciclo' -Meses 2026-11,2026-12
+  ```
+
+  Desde a versão 4, a reconciliação é feita nas tabelas físicas (`Apuracao Particionada`, `Volumetria Particionada`). Depois de atualizar partições pelo XMLA, rode `{"refresh":{"type":"calculate",...}}` para recalcular as tabelas `Apuracao` e `Volumetria`, como o script lembra no fim.
+- **Rotina recomendada.**
+  - Depois de cada ciclo fechado, rodar a reconciliação nos meses guardados (pelo menos os 12 que o painel mostra) e atualizar as partições divergentes.
+  - Ou fazer uma atualização completa.
+  - O agendamento não foi configurado: depende da publicação, que não foi feita.
+- **Licença e serviço.**
+  - Premium, PPU ou Fabric: o endpoint XMLA de leitura e gravação permite ler as partições e atualizar uma partição ou o modelo inteiro com `applyRefreshPolicy: false`.
+  - Pro: não há endpoint XMLA. A reconciliação só pode ler o modelo no Desktop. A correção é publicar de novo e atualizar, o que recria todas as partições, ou seja, uma carga completa.
+  - Nos dois casos, o SQL Server `bdados-14r` exige gateway de dados local com credencial de leitura. O arquivo de feriados no SharePoint usa a credencial de nuvem.
+  - Publicação, gateway e agendamento são um roteiro pendente: nada foi publicado.
+
+### Conferência da atualização incremental (11/12/2026)
+
+- **SQL, somente leitura.**
+  - Consulta de referência dividida em quatro partições pela data do evento: a união foi igual à carga completa em todas as colunas (apuração 78 linhas, volumetria 184), sem linha fora da própria partição.
+  - Partição sem dados (outubro de 2026): voltou vazia, com as mesmas colunas.
+  - Variante do Power BI com `@RangeStart`/`@RangeEnd`:
+    - [01/01/2020, 01/01/2100) e novembro de 2026 iguais à carga completa;
+    - outubro e dezembro de 2026 vazias;
+    - bordas conferidas: o intervalo que começa em 25/11 00:00 traz o ciclo de 25/11, e o que começa em 26/11 00:00 não traz;
+    - conversão para o dia 25 conferida em nove valores (por exemplo, 25/11 00:00:00 → 25/11 e 25/11 00:00:01 → 25/12).
+  - Teste com vários ciclos, numa cópia de teste com o corte em 25/08/2026, só para exercitar a partição: cada mês trouxe exatamente um ciclo, e a união foi igual à carga completa (707 linhas na apuração e 1 463 na volumetria).
+  - A consulta de referência continuou idêntica, byte a byte, à versão anterior.
+- **Desktop.**
+  - O modelo com os parâmetros e a política abriu e atualizou com 78 e 184 linhas, os mesmos números do SQL no mesmo momento.
+  - As consultas nativas foram aprovadas só com texto idêntico ao dos `.m`.
+- **Não testado.**
+  - A criação das partições pela política. No Desktop, aplicar a política pelo ponto XMLA local falha ("Número não-negativo necessário. Nome do parâmetro: length") quando a partição usa uma fonte com credencial.
+  - Uma tabela de teste sem fonte externa gerou as partições mensais, e cada linha caiu numa só.
+  - A política só roda no serviço, que não foi usado: nada foi publicado.

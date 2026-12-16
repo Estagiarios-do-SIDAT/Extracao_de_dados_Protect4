@@ -16,12 +16,12 @@ Extração dos dados do painel **Protect4 — CONTRATO nº 44/2026 SEGEDAM** a p
 | Caminho | Conteúdo |
 |---|---|
 | [`queries/consulta_protect4_faia_farc.sql`](queries/consulta_protect4_faia_farc.sql) | Apuração FAIA e FARC por chamado (página Apuração). Matriz de SLA da Tabela 1 e fatores da Tabela 2 do Anexo III do Edital, por Tipo + Prioridade. |
-| [`queries/consulta_protect4_registrados_encerrados.sql`](queries/consulta_protect4_registrados_encerrados.sql) | População canônica de registrados e encerrados (Visão Geral, Movimentação, Por Tipo, Por Categoria). |
+| [`queries/consulta_protect4_registrados_encerrados.sql`](queries/consulta_protect4_registrados_encerrados.sql) | População canônica de registrados e encerrados (Consolidado por Ciclo, Movimentação, Por Tipo, Por Categoria). |
 | [`powerbi/`](powerbi/) | Consultas do Power BI (`.m`) geradas a partir do SQL, o guia [`powerbi-query.md`](powerbi/powerbi-query.md) e o HTML da página Documentação ([`documentacao-powerbi-protect4.html`](powerbi/documentacao-powerbi-protect4.html)). |
 | [`docs/protect4-calculation.md`](docs/protect4-calculation.md) | Regras, fontes contratuais, links oficiais, matriz de SLA, colunas, comparação com a A2B, validações e pendências. |
-| [`docs/feriados.txt`](docs/feriados.txt) | Calendário de feriados e pontos facultativos do TCU (idêntico ao da A2B, Decision e Virtual TI). |
+| [`powerbi/FeriadosTCU.m`](powerbi/FeriadosTCU.m) | Calendário de feriados e pontos facultativos do TCU: cópia da consulta `FeriadosTCU` do PBIX (o mesmo calendário da A2B, Decision e Virtual TI, com uma cópia em cada PBIX). O `feriados.txt` antigo está em [`docs/historico/`](docs/historico/). |
 | [`support/`](support/) | Consultas auxiliares, entre elas [`consulta_codigos_fornecedores.sql`](support/consulta_codigos_fornecedores.sql) (grupos de fornecedores e seus códigos no SDM). |
-| [`tools/`](tools/) | `executar_consulta.ps1` (executa uma consulta com o calendário), `gerar_powerbi_m.ps1` (gera o `.m`), `verificar_feriados.ps1` (valida o calendário e os `.m`). |
+| [`tools/`](tools/) | `executar_consulta.ps1` (executa uma consulta com o calendário), `gerar_powerbi_m.ps1` (gera o `.m`), `verificar_feriados.ps1` (valida o calendário e os `.m`), `atualizar_calendario_sql.ps1` (copia o calendário para o bloco `CALENDARIO PADRAO` do SQL). |
 | [`project-context/PROTECT4-HISTORICO-CONTEXTO-MESTRE.md`](project-context/PROTECT4-HISTORICO-CONTEXTO-MESTRE.md) | Histórico mestre do projeto. |
 
 ## Uso
@@ -58,4 +58,4 @@ Os documentos oficiais são referenciados pelos links públicos, em [`docs/prote
 
 ## Estado
 
-As consultas foram validadas contra o SDM. O painel Power BI (sete páginas) e os frames do Figma foram construídos em 11/12/2026; o modelo e as páginas estão descritos em [`powerbi/powerbi-query.md`](powerbi/powerbi-query.md). As tabelas `Apuracao` e `Volumetria` têm atualização incremental por ciclo (parâmetros `RangeStart`/`RangeEnd`, uma partição mensal por ciclo 25–24), validada no SQL e no Desktop; a criação das partições só roda no serviço. PBIP e PBIX ficam fora do Git. Pendências em [`docs/protect4-calculation.md`](docs/protect4-calculation.md), seção 14.
+As consultas foram validadas contra o SDM. O painel Power BI (sete páginas) e os frames do Figma foram construídos em 11/12/2026; o modelo e as páginas estão descritos em [`powerbi/powerbi-query.md`](powerbi/powerbi-query.md). Desde 15/12/2026 não há atualização incremental: cada atualização carrega todo o histórico desde 25/11/2026 (tabelas `Apuracao Historico` e `Volumetria Historico`, uma partição cada); o painel mostra só ciclos fechados, até 12, e o primeiro ciclo como "(parcial)" enquanto nenhum fechou ([`powerbi/powerbi-query.md`](powerbi/powerbi-query.md#carga-completa-e-ciclos-exibidos)). PBIP e PBIX ficam fora do Git. Pendências em [`docs/protect4-calculation.md`](docs/protect4-calculation.md), seção 14.

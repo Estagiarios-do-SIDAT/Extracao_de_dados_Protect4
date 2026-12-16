@@ -5,7 +5,7 @@ Regras das consultas deste repositório:
 - [`queries/consulta_protect4_faia_farc.sql`](../queries/consulta_protect4_faia_farc.sql): apuração FAIA e FARC por chamado (página Apuração);
 - [`queries/consulta_protect4_registrados_encerrados.sql`](../queries/consulta_protect4_registrados_encerrados.sql): população canônica de chamados registrados e encerrados (páginas Visão Geral, Movimentação, Por Tipo e Por Categoria).
 
-As duas leem só o SDM (`mdb`, somente leitura, apenas tabelas `#`). Os feriados vêm de [`docs/feriados.txt`](feriados.txt), idêntico ao dos repositórios A2B, Decision e Virtual TI.
+As duas leem só o SDM (`mdb`, somente leitura, apenas tabelas `#`). Os feriados vêm da consulta `FeriadosTCU` do PBIX (cópia versionada em [`powerbi/FeriadosTCU.m`](../powerbi/FeriadosTCU.m)), o mesmo calendário dos repositórios A2B, Decision e Virtual TI.
 
 ---
 
@@ -155,7 +155,7 @@ A referência dada no pedido ("seção 16, Quadro 28") não foi localizada com e
 
 - Cadastro em `#P4_Parametros`, chave primária (Tipo, Prioridade): uma linha por combinação, JOIN sem multiplicação.
 - **Incidente P2 = 24x7; Solicitação P2 = Horário TCU** (mesmas metas, coberturas diferentes). Incidente P4 resolve em 36 h; Solicitação P4 em 180 h; Solicitação P5 em 360 h.
-- **Horário TCU** (Anexo III 1.2.4 e 3.1.13): 08:00 às 20:00, segunda a sexta, dias úteis. Feriados e pontos facultativos vêm de `docs/feriados.txt`. O edital não define a lista de feriados: ela é o calendário do TCU já usado nos outros painéis.
+- **Horário TCU** (Anexo III 1.2.4 e 3.1.13): 08:00 às 20:00, segunda a sexta, dias úteis. Feriados e pontos facultativos vêm da consulta `FeriadosTCU` (cópia em `powerbi/FeriadosTCU.m`). O edital não define a lista de feriados: ela é o calendário do TCU já usado nos outros painéis.
 - **24x7** (3.1.14): 00:00:00 a 23:59:59, ininterrupto, inclusive fins de semana e feriados.
 - **Sem SLA contratual**: Incidente P5, prioridade fora de 1–5 e Problema não constam da Tabela 1.
   - Na apuração, I/R sem linha na tabela saem com `Meta Resposta (h)`, `Meta Resolução (h)` e `Contagem` = `Sem SLA contratual`. Excesso, nHR, FAIA e FARC ficam **nulos**: nunca zero, nunca herdados da A2B.
@@ -340,12 +340,12 @@ Todas executadas no SQL Server `bdados-14r`/`mdb` (somente leitura) em 11/12/202
 | 18 | Competência (mês-calendário) | apuração 73 = 18 (11/2026, parcial) + 55 (12/2026, em andamento); volumetria 105 registrados = 33 + 72, 73 encerrados = 18 + 55; demais colunas idênticas. |
 | 14 | Corte pela abertura original (11/12/2026) | Apuração do ciclo 25/11–24/12/2026: 104 → 73 linhas; os 31 que saem são todos `Posse antes = Sim`; as 73 restantes ficam idênticas em todas as colunas. FAIA total 1,31 → 1,13; FARC total 8,24 → 0,15. Volumetria: Registrado 105 → 105, Encerrado 104 → 73; encerrados I/R = apuração (73). Borda sintética: 23:59:59 → A2B; 00:00:00 e 00:00:01 → Protect4. Casos reais: 1750575 e 1750589 (abertos em 24/11) fora; 1750602 e 1750685 (25/11) dentro; 1750083 (aberto 23/11, encerrado 27/11) fora; 1753799 (reentrada) uma linha por população; 1738877 fora. 33 chamados do grupo abertos antes e encerrados depois do corte: nenhum na saída. |
 | 19 | Painel no Power BI Desktop | Primeira atualização igual às consultas: 73 linhas na apuração, 105 registrados e 73 encerrados, FAIA 1,13, nenhuma abertura antes do corte. Marcadores aplicados no Desktop: Por Categoria nos dois sentidos, Visão Geral de Gráfico para Tabela (`powerbi/powerbi-query.md`). |
-| 20 | Atualização incremental (partição por `Início do Ciclo`) | Referência em 4 partições pela data do evento: união = carga completa em todas as colunas (apuração 78, volumetria 184), sem linha fora da partição; partição sem dados volta vazia. Variante Power BI com `@RangeStart`/`@RangeEnd`: [2020, 2100) e novembro/2026 = completa; outubro e dezembro/2026 vazias; bordas 25/11 00:00 (dentro) e 26/11 00:00 (fora). Cópia de teste com o corte em 25/08/2026 (4 ciclos): cada mês trouxe um ciclo inteiro; união = completa (707 e 1 463 linhas). Referência idêntica, byte a byte, à versão anterior. Desktop com parâmetros e política: 78 e 184 linhas, iguais ao SQL (`powerbi/powerbi-query.md`). |
+| 20 | Atualização incremental (partição por `Início do Ciclo`; **removida em 15/12/2026**, ver `docs/historico/atualizacao-incremental-ate-2026-12-15.md`) | Referência em 4 partições pela data do evento: união = carga completa em todas as colunas (apuração 78, volumetria 184), sem linha fora da partição; partição sem dados volta vazia. Variante Power BI com `@RangeStart`/`@RangeEnd`: [2020, 2100) e novembro/2026 = completa; outubro e dezembro/2026 vazias; bordas 25/11 00:00 (dentro) e 26/11 00:00 (fora). Cópia de teste com o corte em 25/08/2026 (4 ciclos): cada mês trouxe um ciclo inteiro; união = completa (707 e 1 463 linhas). Referência idêntica, byte a byte, à versão anterior. Desktop com parâmetros e política: 78 e 184 linhas, iguais ao SQL (`powerbi/powerbi-query.md`). |
 
 **Não executado**:
 - clique dos botões no Desktop (Ctrl+clique): a ligação de cada botão a página ou marcador foi conferida só nos arquivos do projeto;
 - publicação no serviço;
-- criação das partições pela política de atualização incremental, que só roda no serviço. No Desktop, aplicar a política pelo ponto XMLA local falha quando a partição usa fonte com credencial.
+- atualização no Power BI Service: a carga completa foi conferida só no Desktop; a republicação não foi executada.
 
 Ver a seção 14.
 
@@ -355,12 +355,12 @@ Ver a seção 14.
 2. **Início efetivo da prestação dos serviços** e tratamento do período de sobreposição (10/11–24/11/2026): confirmar com o fiscal (seção 3).
 3. **Mês-calendário × ciclo 25–24**: os totais por ciclo não equivalem ao mês de referência do faturamento. A competência está disponível em visão separada (seção 4).
 4. **Marcos T0/T1/T2, suspensão, reclassificação e reabertura**: a mecânica operacional diverge do texto literal (seções 11 e 15). A diferença de T1 foi medida e não muda o FAIA no ciclo atual.
-5. **Calendário de feriados**: `docs/feriados.txt` só tem datas com ano para 2025 e 2026. Os feriados móveis e pontos facultativos de 2027 e 2028 (o contrato vai até 09/11/2028) precisam ser incluídos no calendário compartilhado antes que os ciclos alcancem essas datas. Em 14/12/2026 a Portaria-TCU de 2027 ainda não estava publicada (busca no Boletim do TCU); nenhuma data foi cadastrada por estimativa. A Portaria-TCU nº 152/2026 (BTCU Administrativo nº 182, 01/10/2026) mudou o ponto facultativo do Dia do Servidor de 2026 de 28/10 para 30/10; o calendário ainda tem 28/10. A Protect4 começa em 25/11/2026 e não é afetada; a correção do arquivo compartilhado depende de decisão do usuário, porque muda Virtual TI, Decision e a consulta de referência da A2B.
+5. **Calendário de feriados**: o calendário (`FeriadosTCU`) só tem datas com ano para 2025 e 2026. Os feriados móveis e pontos facultativos de 2027 e 2028 (o contrato vai até 09/11/2028) precisam ser incluídos no calendário compartilhado antes que os ciclos alcancem essas datas. Em 14/12/2026 a Portaria-TCU de 2027 ainda não estava publicada (busca no Boletim do TCU); nenhuma data foi cadastrada por estimativa. A Portaria-TCU nº 152/2026 (BTCU Administrativo nº 182, 01/10/2026) mudou o ponto facultativo do Dia do Servidor de 2026 de 28/10 para 30/10; o calendário ainda tem 28/10. A Protect4 começa em 25/11/2026 e não é afetada; a correção depende de decisão do usuário, porque muda Virtual TI, Decision e a consulta de referência da A2B (cada PBIX tem a sua cópia de `FeriadosTCU`).
 6. ~~Conflito de nomenclatura das três colunas com "Decision"~~: resolvido em 11/12/2026 (seção 9).
 7. **Data de corte.** A data de 25/11/2026 00:00 é decisão do usuário. Se o fiscal indicar outra data de início da prestação dos serviços, basta alterar `@InicioApuracaoProtect4` nas duas consultas (seção 3).
 8. **FADI, FAVR, ordens de serviço, teto de 30%, IRAMD/IRAMS**: dependem de fontes fora do SDM e não são calculados.
 9. **Link do Compras.gov.br**: conteúdo não verificado (seção 2). **Contrata TCU do Contrato 44/2026**: não localizado.
-10. **Atualização incremental.** Partições arquivadas não são recalculadas: `Status`, `Grupo Atual` e as colunas de situação ficam como na última atualização da partição, e um chamado reaberto e encerrado de novo em outro ciclo fica nos dois ciclos até uma atualização completa. Recomenda-se uma atualização completa depois de cada ciclo fechado (`powerbi/powerbi-query.md`, Atualização incremental). Desde 14/12/2026, `tools/reconciliar_particoes.ps1` compara cada partição com o SQL e indica quais atualizar. Na versão 4 do PBIX (14/12/2026), o modelo guarda o histórico inteiro (60 meses de retenção) e o painel mostra até 12 ciclos; as colunas de situação e a contagem de transferências são recalculadas para essa janela a cada atualização (mesma seção).
+10. **Carga completa (desde 15/12/2026).** Não há mais atualização incremental nem partições por ciclo: cada atualização recalcula todo o histórico desde 25/11/2026, inclusive `Status`, `Grupo Atual`, colunas de situação e transferências. O painel mostra só ciclos fechados (até 12) e, enquanto nenhum ciclo fechou, o primeiro como "(parcial)" (`powerbi/powerbi-query.md`, Carga completa e ciclos exibidos). O texto anterior está em `docs/historico/atualizacao-incremental-ate-2026-12-15.md`; `tools/reconciliar_particoes.ps1` foi movido para `tools/historico/`.
 
 ## 15. Matriz de rastreabilidade do FAIA/FARC
 
@@ -374,7 +374,7 @@ Edital do Pregão 63/2026 (90063/2026), Anexo III (a partir da p. 59 do PDF do e
 | 4 | 1.3.1, Eq. 1–3 — FAIA = Σ(Max(Tin, Tm) − Tm) × fator | p. 60 | `[11]` → `Primeiro Atendimento Excedido`, `nHR_FAIA`, `FAIA` | validações 3 e 5 | conforme |
 | 5 | 1.3.2, Eq. 4–6 — FARC = Σ(Max(Tsol, Tm) − Tm) × fator | p. 61 | `[11]` → `Tempo Atendimento Excedido`, `nHR_FARC`, `FARC` | validações 3 e 5 | conforme |
 | 6 | Fração de hora — "até duas casas decimais" | p. 60–61 | `nHR` com 2 casas; FAIA/FARC = quociente cheio × fator, 2 casas | validação 5 | conforme |
-| 7 | 1.2.4 e 3.1.13 — Horário TCU: 08–20, segunda a sexta, dias úteis | p. 60; p. 72 | motor de horas úteis + `docs/feriados.txt` | validação 4; `verificar_feriados.ps1` | conforme; feriados de 2027–2028 pendentes (seção 14, item 5) |
+| 7 | 1.2.4 e 3.1.13 — Horário TCU: 08–20, segunda a sexta, dias úteis | p. 60; p. 72 | motor de horas úteis + `FeriadosTCU` | validação 4; `verificar_feriados.ps1` | conforme; feriados de 2027–2028 pendentes (seção 14, item 5) |
 | 8 | 3.1.14 — 24x7 ininterrupto | p. 72 | tempo corrido | validação 4 | conforme |
 | 9 | 3.1.6 (i) — T0 = registro do chamado | p. 70 | primeira entrada no grupo (`Data Entrada Grupo Protect4`) | validação 9 | **divergente** para chamados transferidos de outro grupo: o tempo em outro grupo não conta (seção 11) |
 | 10 | 3.1.6 (ii) e 3.1.7 — T1 = atribuição a analista no campo "responsável" | p. 70 | 1º "Em andamento" na posse (`Data Captura`) | validação 15 | **divergente** no texto, **equivalente** nos dados de 11/12/2026: 61 de 73 no mesmo segundo, 11 com 1 s de diferença, 1 com 7 min; FAIA total igual (1,13) |
