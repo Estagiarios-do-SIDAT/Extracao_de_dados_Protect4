@@ -1,201 +1,20 @@
 // =============================================================================
-// Power BI - consulta do relatorio (unica), com feriados do SharePoint
+// Power BI - consulta do relatorio (sem calendario)
 // Fonte SQL: queries/consulta_protect4_registrados_encerrados.sql
 //
 // GERADO por tools/gerar_powerbi_m.ps1 a partir de queries/consulta_protect4_registrados_encerrados.sql.
 // Nao edite este arquivo: altere o SQL-fonte e gere de novo.
 //
 // Uso (uma vez): Power Query > Pagina Inicial > Nova Fonte > Consulta Nula >
-// Editor Avancado > colar este arquivo inteiro. Credenciais: SharePoint com
-// Conta organizacional; SQL Server como hoje.
-//
-// Feriados: a cada atualizacao o arquivo feriados.txt e lido de novo no
-// SharePoint (SharePoint.Files, site fixo), localizado pela pasta e pelo nome
-// tirados de SharePointFeriadosLink, logo abaixo de "let". Ele e o mesmo para
-// Virtual TI, Decision e Protect4
-// (calendario do TCU). Qualquer problema (arquivo nao encontrado na pasta, mais
-// de um arquivo, codificacao invalida, data invalida ou repetida, secao
-// desconhecida, arquivo sem datas) FALHA a atualizacao com mensagem; o
-// relatorio nunca e calculado com zero feriados.
-//
-// Privacidade: SharePoint e SQL Server como Organizacional. Tudo fica num
-// unico passo (Fonte) para o firewall de privacidade avaliar as duas fontes na
-// mesma particao; nao separe os passos, senao volta o erro Formula.Firewall.
-//
-// Atualizacao incremental: este .m usa os parametros RangeStart e RangeEnd
-// (Gerenciar Parametros > Novo, tipo Data/Hora). Crie os dois ANTES de colar.
-// Coluna da particao: Início do Ciclo.
+// Editor Avancado > colar este arquivo inteiro. Credenciais: SQL Server como
+// hoje. Carga completa (sem atualizacao incremental). Esta consulta nao usa o
+// calendario de feriados.
 // =============================================================================
 let
-    // ============================================================================
-    // CONFIGURACAO - SHAREPOINT (calendario de feriados)
-    // Unico valor a editar: o link do feriados.txt copiado do SharePoint
-    // (Copiar link, ou o endereco com o arquivo aberto). O link NAO e aberto:
-    // dele saem so a pasta e o nome do arquivo. A leitura e feita por
-    // SharePoint.Files no site https://tcucloud.sharepoint.com/sites/EstgioSidatTCU, com Conta organizacional;
-    // link de outro site e erro.
-    // ============================================================================
-    SharePointFeriadosLink = "https://tcucloud.sharepoint.com/:t:/r/sites/EstgioSidatTCU/Documentos%20Compartilhados/Atividades%20Avulsas/Indicadores%20e%20Relat%C3%B3rios%20de%20Servi%C3%A7os/Documentos%20e%20Relat%C3%B3rios/feriados.txt?d=w3744a75ddc284a38890b5d9c4af44be3&csf=1&web=1&e=hwfUQM",
-
     Fonte =
         let
             // Servidor e banco da consulta SQL: os mesmos da fonte atual do
-            // relatorio (conferir no PBIX; estao fixos no fim, em Sql.Database).
-
-            // ---- Leitura do arquivo de feriados (feriados.txt) -------------
-            // Mesmas regras de tools/feriados.ps1: so contam linhas que tem
-            // apenas uma data; DD-MM na secao "## Feriados Fixos" e DD-MM-AAAA
-            // nas secoes com ano; titulos, linhas vazias e paragrafos sao
-            // ignorados. Saida para o SQL: MM-DD e AAAA-MM-DD.
-            Falha = (mensagem as text) => error Error.Record("Feriados", mensagem),
-
-            // ---- Localizacao do arquivo no SharePoint ------------------------
-            // Site de conexao FIXO: o primeiro argumento de SharePoint.Files e
-            // literal (requisito da atualizacao agendada no Power BI Service).
-            SiteConexao = "https://tcucloud.sharepoint.com/sites/EstgioSidatTCU",
-            ArquivosSite = SharePoint.Files("https://tcucloud.sharepoint.com/sites/EstgioSidatTCU", [ApiVersion = 15]),
-
-            // Pasta e nome saem de SharePointFeriadosLink, que nunca e aberto.
-            // Uri.Parts separa o caminho (sem "?..."), mas nao decodifica %XX:
-            // DecodificarUrl junta os bytes de cada %XX e le tudo como UTF-8.
-            DecodificarUrl = (s as text) as text =>
-                let
-                    Pedacos = Text.Split(s, "%"),
-                    Bytes = List.Transform(List.Positions(Pedacos), (i) =>
-                        let p = Pedacos{i}, h = Text.Upper(Text.Start(p, 2)) in
-                        if i = 0 then Text.ToBinary(p, TextEncoding.Utf8)
-                        else if Text.Length(h) = 2 and Text.Length(Text.Select(h, {"0".."9", "A".."F"})) = 2 then
-                            Binary.Combine({Binary.FromText(h, BinaryEncoding.Hex), Text.ToBinary(Text.Range(p, 2), TextEncoding.Utf8)})
-                        else Falha("SharePointFeriadosLink tem um codigo %XX invalido.")),
-                    Texto = Text.FromBinary(Binary.Combine(Bytes), TextEncoding.Utf8)
-                in
-                    if Text.Contains(Texto, "#(FFFD)") then Falha("SharePointFeriadosLink tem caracteres codificados invalidos.") else Texto,
-            NormPasta = (p as text) as text =>
-                let t = Text.Lower(Text.Replace(Text.Trim(p), "%20", " ")) in
-                if Text.EndsWith(t, "/") then t else t & "/",
-            LocalDoLink =
-                let
-                    Partes = try Uri.Parts(Text.Trim(SharePointFeriadosLink)) otherwise null,
-                    SiteParte = Uri.Parts(SiteConexao),
-                    Segs0 = if Partes = null or Partes[Host] = "" then
-                                Falha("SharePointFeriadosLink nao e um endereco valido. Copie o link do feriados.txt no SharePoint.")
-                            else List.Select(Text.Split(DecodificarUrl(Partes[Path]), "/"), each _ <> ""),
-                    // Prefixo de compartilhamento "/:t:/r/" (t = tipo do arquivo, r = caminho).
-                    Compart = List.Count(Segs0) > 0 and Text.StartsWith(Segs0{0}, ":") and Text.EndsWith(Segs0{0}, ":"),
-                    Segs =
-                        if Compart and (List.Count(Segs0) < 2 or Text.Lower(Segs0{1}) <> "r") then
-                            Falha("SharePointFeriadosLink e um link de compartilhamento sem o caminho do arquivo (formato /" & Segs0{0}
-                                & "/" & (if List.Count(Segs0) > 1 then Segs0{1} else "") & "/...). Esse formato nao permite saber a pasta;"
-                                & " use o link com /:t:/r/sites/... ou o endereco do arquivo aberto no SharePoint.")
-                        else if Compart then List.Skip(Segs0, 2) else Segs0,
-                    SiteDoLink = Text.Lower(Partes[Scheme] & "://" & Partes[Host] & "/"
-                        & Text.Combine(List.FirstN(Segs, 2), "/")),
-                    SiteEsperado = Text.Lower(SiteParte[Scheme] & "://" & SiteParte[Host] & SiteParte[Path])
-                in
-                    if List.Count(Segs) < 4 then
-                        Falha("SharePointFeriadosLink nao traz o caminho completo do arquivo (site, biblioteca, pastas e nome).")
-                    else if SiteDoLink <> SiteEsperado then
-                        Falha("SharePointFeriadosLink aponta para outro site (" & SiteDoLink & "). O calendario so e lido do site "
-                            & SiteConexao & "; para usar outro site, altere o gerador (tools/gerar_powerbi_m.ps1) e gere o .m de novo.")
-                    else [
-                        Site = SiteConexao,
-                        Pasta = Partes[Scheme] & "://" & Partes[Host] & "/" & Text.Combine(List.RemoveLastN(Segs, 1), "/") & "/",
-                        Nome = List.Last(Segs)
-                    ],
-
-            // Fica o UNICO arquivo com o nome E a pasta do link; nenhum, ou mais
-            // de um, e erro (nunca se escolhe a primeira linha). A pasta e
-            // comparada sem diferenca de maiusculas e da barra final.
-            MesmoNome = Table.SelectRows(ArquivosSite, each Text.Lower([Name]) = Text.Lower(LocalDoLink[Nome])),
-            NaPasta = Table.SelectRows(MesmoNome, each NormPasta([Folder Path]) = NormPasta(LocalDoLink[Pasta])),
-            QtdNaPasta = Table.RowCount(NaPasta),
-            PastasComONome = Text.Combine(List.Transform(Table.Column(MesmoNome, "Folder Path"), each "[" & _ & "]"), " "),
-            Conteudo =
-                if QtdNaPasta = 0 then
-                    Falha("Arquivo '" & LocalDoLink[Nome] & "' nao encontrado na pasta do link [" & LocalDoLink[Pasta]
-                        & "]. Pastas do site com um arquivo desse nome: "
-                        & (if PastasComONome = "" then "nenhuma" else PastasComONome) & ".")
-                else if QtdNaPasta > 1 then
-                    Falha("Ha " & Text.From(QtdNaPasta) & " arquivos '" & LocalDoLink[Nome] & "' na pasta do link ["
-                        & LocalDoLink[Pasta] & "]; deve haver exatamente um.")
-                else Binary.Buffer(NaPasta{0}[Content]),
-
-            // ---- Interpretacao do arquivo (feriados.txt) ---------------------
-            Utf16 = List.Contains({#binary({255, 254}), #binary({254, 255})}, Binary.Range(Conteudo, 0, 2)),
-            TextoBruto =
-                if Utf16 then Falha("Arquivo de feriados com codificacao invalida (salve em UTF-8, nao UTF-16).")
-                else Text.Replace(Text.FromBinary(Conteudo, TextEncoding.Utf8), "#(FEFF)", ""),
-            Texto =
-                if Text.Contains(TextoBruto, "#(FFFD)") or Text.Contains(TextoBruto, "#(0000)") then
-                    Falha("Arquivo de feriados com codificacao invalida (salve em UTF-8).")
-                else if Text.Trim(TextoBruto) = "" then Falha("Arquivo de feriados vazio.")
-                else TextoBruto,
-            SemAcento = (s as text) as text => List.Accumulate(
-                {{"#(00E1)", "a"}, {"#(00E0)", "a"}, {"#(00E2)", "a"}, {"#(00E3)", "a"}, {"#(00E9)", "e"}, {"#(00EA)", "e"},
-                 {"#(00ED)", "i"}, {"#(00F3)", "o"}, {"#(00F4)", "o"}, {"#(00F5)", "o"}, {"#(00FA)", "u"}, {"#(00E7)", "c"}},
-                s, (acc, par) => Text.Replace(acc, par{0}, par{1})),
-            NomeSecao = (s as text) as text =>
-                Text.Combine(List.Select(Text.SplitAny(SemAcento(Text.Lower(Text.Trim(s))), " #(tab)"), each _ <> ""), " "),
-            // Formato novo: "Feriados Fixos" e "Feriados moveis/diferenciados e
-            // pontos facultativos". Formato antigo (retrocompatibilidade): as
-            // duas ultimas separadas. Misturar os formatos, ou repetir uma
-            // secao, e erro.
-            Secoes = [
-                #"feriados fixos" = "Feriado fixo",
-                #"feriados moveis/diferenciados e pontos facultativos" = "Feriado m#(00F3)vel/diferenciado ou ponto facultativo",
-                #"feriados moveis/diferenciados" = "Feriado m#(00F3)vel/diferenciado",
-                #"pontos facultativos" = "Ponto facultativo"
-            ],
-            SoDigitos = (s as text) => Text.Length(s) > 0 and Text.Length(Text.Select(s, {"0".."9"})) = Text.Length(s),
-            Dois = (n as number) => Text.PadStart(Text.From(n), 2, "0"),
-            EhFixo = (s as text) => Text.Length(s) = 5 and Text.At(s, 2) = "-" and SoDigitos(Text.Start(s, 2) & Text.End(s, 2)),
-            EhDatada = (s as text) => Text.Length(s) = 10 and Text.At(s, 2) = "-" and Text.At(s, 5) = "-"
-                and SoDigitos(Text.Start(s, 2) & Text.Middle(s, 3, 2) & Text.End(s, 4)),
-            PareceData = (s as text) => Text.Length(s) > 0 and SoDigitos(Text.Start(s, 1))
-                and Text.Select(s, {"0".."9", "-", "/", ".", " ", "#(tab)"}) = s,
-            Erro = (e as record, n as number, msg as text) => e & [erros = e[erros] & {"linha " & Text.From(n) & ": " & msg}],
-            Item = (e as record, n as number, original as text, data as text) =>
-                let anterior = List.Select(e[itens], each _[data] = data) in
-                if List.IsEmpty(anterior) then e & [itens = e[itens] & {[data = data, descricao = Record.Field(Secoes, e[secao]), linha = n]}]
-                else Erro(e, n, "data '" & original & "' repetida (ja na linha " & Text.From(anterior{0}[linha]) & ")"),
-            Linhas = List.Buffer(Lines.FromText(Texto)),
-            Estado = List.Accumulate(List.Positions(Linhas), [secao = null, itens = {}, erros = {}, vistas = []], (e, i) =>
-                let
-                    n = i + 1,
-                    t = Text.Trim(Linhas{i}),
-                    titulo = if Text.StartsWith(t, "##") and Text.Trim(Text.Range(t, 2)) <> "" then NomeSecao(Text.Range(t, 2)) else null
-                in
-                    if titulo <> null then
-                        (if not Record.HasFields(Secoes, titulo) then Erro(e & [secao = null], n, "secao desconhecida '" & t & "'")
-                         else if Record.HasFields(e[vistas], titulo) then
-                            Erro(e & [secao = titulo], n, "secao repetida '" & t & "' (ja na linha " & Text.From(Record.Field(e[vistas], titulo)) & ")")
-                         else e & [secao = titulo, vistas = e[vistas] & Record.AddField([], titulo, n)])
-                    else if EhFixo(t) then
-                        (if e[secao] <> "feriados fixos" then Erro(e, n, "feriado fixo '" & t & "' fora da secao '## Feriados Fixos'")
-                         else
-                            let d = try #date(2000, Number.From(Text.End(t, 2)), Number.From(Text.Start(t, 2))) otherwise null in
-                            if d = null then Erro(e, n, "data invalida '" & t & "' (use DD-MM)")
-                            else Item(e, n, t, Dois(Date.Month(d)) & "-" & Dois(Date.Day(d))))
-                    else if EhDatada(t) then
-                        (if e[secao] = null or e[secao] = "feriados fixos" then
-                            Erro(e, n, "data '" & t & "' fora das secoes de datas com ano")
-                         else
-                            let d = try #date(Number.From(Text.End(t, 4)), Number.From(Text.Middle(t, 3, 2)), Number.From(Text.Start(t, 2))) otherwise null in
-                            if d = null then Erro(e, n, "data invalida '" & t & "' (use DD-MM-AAAA)")
-                            else Item(e, n, t, Text.PadStart(Text.From(Date.Year(d)), 4, "0") & "-" & Dois(Date.Month(d)) & "-" & Dois(Date.Day(d))))
-                    else if PareceData(t) then Erro(e, n, "formato invalido '" & t & "' (use DD-MM ou DD-MM-AAAA)")
-                    else e),
-            Mistura = Record.HasFields(Estado[vistas], "feriados moveis/diferenciados e pontos facultativos")
-                and (Record.HasFields(Estado[vistas], "feriados moveis/diferenciados") or Record.HasFields(Estado[vistas], "pontos facultativos")),
-            ErrosFinais = Estado[erros] & (if Mistura then {"secoes do formato novo e do antigo no mesmo arquivo: use so '## Feriados moveis/diferenciados e pontos facultativos' (ou, no formato antigo, '## Feriados moveis/diferenciados' e '## Pontos Facultativos')"} else {}),
-            // Forca a validacao de TODAS as linhas antes de chamar o SQL.
-            Validas =
-                if not List.IsEmpty(ErrosFinais) then Falha("Arquivo de feriados invalido: " & Text.Combine(ErrosFinais, "; "))
-                else if List.IsEmpty(Estado[itens]) then Falha("Arquivo de feriados sem nenhuma data.")
-                else Estado[itens],
-            ParaSql = List.Transform(Validas, each [data = _[data], descricao = _[descricao]]),
-            FeriadosJson = Text.FromBinary(Json.FromValue(ParaSql), TextEncoding.Utf8),
-
+            // relatorio (fixos no fim, em Sql.Database).
             // ---- Consulta SQL (queries/consulta_protect4_registrados_encerrados.sql) ----------------------------
             SqlTexto = "USE mdb;
 SET NOCOUNT ON;
@@ -222,17 +41,32 @@ SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
 -- sem contas tecnicas, sem Task Scheduler/SESUC, Zabbix ou Robo COI, sem filtro
 -- por log_agent). Qualquer conta, humana ou tecnica, entra pela mesma regra.
 --
---   REGISTRADO  o chamado entrou no grupo pela PRIMEIRA vez: aberto
---               diretamente no grupo (data = abertura) ou transferido para o
---               grupo (data = primeira transferencia de grupo para ele). Uma
---               linha por SDM; reentradas nunca geram novo registro. A data da
---               primeira entrada decide o ciclo (eixo do evento); o contrato e
---               decidido pela abertura original (condicao adicional): chamado
---               aberto antes de @InicioApuracaoProtect4 nunca entra aqui. Quem
---               abre o chamado nao precisa ser do grupo: aberto depois do corte
---               em outro nucleo e transferido para o grupo entra na primeira
---               entrada. Nao depende de o chamado continuar no grupo nem de ter
---               sido encerrado.
+--   REGISTRADO  o chamado entrou no grupo pela PRIMEIRA vez, por UMA destas
+--               formas (coluna Forma de Registro na Protect4):
+--                 Criado no grupo        aberto diretamente no grupo
+--                                        (data = abertura);
+--                 Criado por automacao   criado pela interface CMD com destino
+--                                        ao grupo (data = abertura): o registro
+--                                        de criacao (act_log tipo INIT) traz
+--                                        ""Criado via interface CMD."" e a linha
+--                                        %GROUP= com o nome COMPLETO do grupo
+--                                        (lido do cadastro pelo UUID abaixo).
+--                                        %FROM_USERID=servicedesk e so
+--                                        evidencia adicional (Tipo de
+--                                        Automacao), nao decide;
+--                 Transferido para o grupo  primeira transferencia de grupo
+--                                        para ele (data = essa transferencia).
+--               Uma linha por SDM; reentradas e logs repetidos nunca geram novo
+--               registro. Chamado que passa em mais de uma regra conta UMA vez:
+--               a automacao tem precedencia (Criado por automacao). CMD com
+--               destino a OUTRO grupo seguido de transferencia para este conta
+--               como transferencia. Log posterior que so menciona o grupo nao
+--               conta: vale apenas o INIT. A data da primeira entrada decide o
+--               ciclo (eixo do evento); o contrato e decidido pela abertura
+--               original (condicao adicional): chamado aberto antes de
+--               @InicioApuracaoProtect4 nunca entra aqui. Quem abre o chamado
+--               nao precisa ser do grupo. Nao depende de o chamado continuar no
+--               grupo nem de ter sido encerrado.
 --   ENCERRADO   close_date no periodo, status terminal (mesma lista, por
 --               codigo, das consultas de apuracao) e grupo NO FECHAMENTO = o
 --               grupo A2B (sem transferencia de grupo: nasceu e ficou; com
@@ -255,13 +89,14 @@ SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
 -- >>> PERIODO POWER BI --------------------------------------------------------
 -- Periodo da consulta do Power BI. Comentado aqui; tools/gerar_powerbi_m.ps1
 -- tira o bloco PERIODO REFERENCIA acima e ativa este.
--- VARIANTE DE ARMAZENAMENTO (atualizacao incremental): TODOS os ciclos 25-24
--- desde @InicioApuracaoProtect4 (25/11/2026) ate o ciclo em andamento, sem
--- limite movel. O historico do contrato fica nas tabelas fisicas ocultas do
--- modelo ('Apuracao Particionada' e 'Volumetria Particionada'). A janela de
--- 12 ciclos que o painel MOSTRA nao e mais aplicada aqui: ela vem da tabela
--- Ciclo, e as tabelas calculadas Apuracao e Volumetria filtram o historico
--- por ela. Ver powerbi/powerbi-query.md, ""Retencao"".
+-- CARGA COMPLETA (sem atualizacao incremental, desde 15/12/2026): TODOS os
+-- ciclos 25-24 desde @InicioApuracaoProtect4 (25/11/2026) ate o ciclo em
+-- andamento, sem limite movel e sem truncamento. O historico do contrato fica
+-- nas tabelas fisicas ocultas do modelo ('Apuracao Historico' e 'Volumetria
+-- Historico'). Os ciclos que o painel MOSTRA (ate 12 ciclos fechados) nao sao
+-- decididos aqui: vem da tabela Ciclo, e as tabelas calculadas Apuracao e
+-- Volumetria filtram o historico por ela. Ver powerbi/powerbi-query.md,
+-- ""Ciclos exibidos"".
 DECLARE @HojeBrasilPbi date = CONVERT(date, DATEADD(HOUR, -3, SYSUTCDATETIME()));
 DECLARE @InicioCicloAtual date =
     CASE WHEN DAY(@HojeBrasilPbi) >= 25
@@ -271,22 +106,6 @@ DECLARE @InicioCicloAtual date =
 -- Inicio: o do contrato. O motor nunca vai antes de @InicioApuracaoProtect4.
 DECLARE @DataInicio datetime2(0) = '2026-11-25 00:00:00';
 DECLARE @DataFim    datetime2(0) = CONVERT(datetime2(0), DATEADD(MONTH, 1, @InicioCicloAtual));
--- Atualizacao incremental: o Power BI envia @RangeStart e @RangeEnd (horario
--- de Brasilia, intervalo semiaberto) para cada particao mensal. A particao e
--- pela coluna Início do Ciclo (sempre dia 25): cada particao tem um ciclo 25-24
--- inteiro. Os ciclos que comecam em [RangeStart, RangeEnd) sao os eventos de
--- [primeiro dia 25 >= RangeStart, primeiro dia 25 >= RangeEnd). Isso so
--- restringe o periodo acima; o corte contratual pela abertura original
--- continua valendo. Ver powerbi/powerbi-query.md.
--- COLUNA DA PARTICAO: Início do Ciclo
-DECLARE @RangeInicio datetime2(0) = CONVERT(datetime2(0), @RangeStart);
-DECLARE @RangeFim    datetime2(0) = CONVERT(datetime2(0), @RangeEnd);
-DECLARE @ParticaoInicio datetime2(0) = DATEADD(MONTH,
-    CASE WHEN @RangeInicio <= DATEFROMPARTS(YEAR(@RangeInicio), MONTH(@RangeInicio), 25) THEN 0 ELSE 1 END,
-    CONVERT(datetime2(0), DATEFROMPARTS(YEAR(@RangeInicio), MONTH(@RangeInicio), 25)));
-DECLARE @ParticaoFim    datetime2(0) = DATEADD(MONTH,
-    CASE WHEN @RangeFim <= DATEFROMPARTS(YEAR(@RangeFim), MONTH(@RangeFim), 25) THEN 0 ELSE 1 END,
-    CONVERT(datetime2(0), DATEFROMPARTS(YEAR(@RangeFim), MONTH(@RangeFim), 25)));
 -- <<< PERIODO POWER BI --------------------------------------------------------
 
 -- Mesmo marco da consulta de apuracao (ver la a fundamentacao): primeiro ciclo
@@ -301,34 +120,29 @@ BEGIN
     RETURN;
 END;
 
--- Janela do painel, antes da particao: base dos rotulos de competencia e das
--- contagens ""no periodo"", que assim nao mudam de uma particao para outra.
-DECLARE @JanelaInicio datetime2(0) = @DataInicio;
-DECLARE @JanelaFim    datetime2(0) = @DataFim;
--- Particao (atualizacao incremental): so restringe as linhas pelo eixo da
--- particao. Particao fora da janela devolve zero linhas, com as mesmas colunas.
-IF @ParticaoInicio IS NOT NULL AND @ParticaoInicio > @DataInicio SET @DataInicio = @ParticaoInicio;
-IF @ParticaoFim    IS NOT NULL AND @ParticaoFim    < @DataFim    SET @DataFim    = @ParticaoFim;
-IF @DataFim < @DataInicio SET @DataFim = @DataInicio;
-
 DECLARE @HojeBrasil date = CONVERT(date, DATEADD(HOUR, -3, SYSUTCDATETIME()));
 DECLARE @HorasBrasilParaUTC int = 3;
 DECLARE @Epoch datetime2(0) = '1970-01-01 00:00:00';
 DECLARE @IniEpoch int = DATEDIFF(SECOND, @Epoch, DATEADD(HOUR, @HorasBrasilParaUTC, @DataInicio));
 DECLARE @FimEpoch int = DATEDIFF(SECOND, @Epoch, DATEADD(HOUR, @HorasBrasilParaUTC, @DataFim));
-DECLARE @JanelaIniEpoch int = DATEDIFF(SECOND, @Epoch, DATEADD(HOUR, @HorasBrasilParaUTC, @JanelaInicio));
-DECLARE @JanelaFimEpoch int = DATEDIFF(SECOND, @Epoch, DATEADD(HOUR, @HorasBrasilParaUTC, @JanelaFim));
 DECLARE @InicioApuracaoEpoch int = DATEDIFF(SECOND, @Epoch, DATEADD(HOUR, @HorasBrasilParaUTC, @InicioApuracaoProtect4));
 
 DECLARE @GrupoA2B     varbinary(16) = 0xCE4FDD26D5053545BF4A11332BB07485; -- Fornecedores - A2B
 DECLARE @GrupoA2BNome nvarchar(200) =
     (SELECT LTRIM(RTRIM(c.last_name)) FROM dbo.ca_contact AS c WHERE c.contact_uuid = @GrupoA2B);
 DECLARE @PadraoTR nvarchar(400) = N'%Transferir Grupo de %para ''' + @GrupoA2BNome + N'''%';
+DECLARE @PadraoTRDe nvarchar(400) = N'%Transferir Grupo de ''' + @GrupoA2BNome + N''' para %';
+-- Criacao pela interface CMD com destino ao grupo: o INIT traz a marca e a
+-- linha %GROUP=<nome completo do grupo>. O LIKE so pre-seleciona candidatos; a
+-- comparacao do valor COMPLETO da linha %GROUP= e feita no passo [2.1].
+DECLARE @MarcaCMD nvarchar(100) = N'Criado via interface CMD.';
+DECLARE @PadraoCMD nvarchar(400) = N'%Criado via interface CMD.%[%]GROUP=' + @GrupoA2BNome + N'%';
 
 --------------------------------------------------------------------------------
 -- [1] Candidatos: chamados que podem ter um evento (primeira entrada ou
 --     fechamento) no periodo. Sem filtro de tipo, conta ou categoria.
---     a) abertos no periodo, com grupo atual A2B ou alguma transferencia para ele;
+--     a) abertos no periodo, com grupo atual A2B, alguma transferencia para
+--        ou a partir dele, ou criados pela interface CMD com %GROUP= do grupo;
 --     b) alterados no periodo (last_mod_dt), com transferencia para o grupo
 --        A2B no periodo (primeira entrada por transferencia);
 --     c) fechados no periodo, com grupo atual A2B ou alguma transferencia para ele.
@@ -338,7 +152,8 @@ DECLARE @PadraoTR nvarchar(400) = N'%Transferir Grupo de %para ''' + @GrupoA2BNo
 IF OBJECT_ID('tempdb..#P4V_Cand') IS NOT NULL DROP TABLE #P4V_Cand;
 SELECT r.id, r.persid, r.ref_num, r.[type], r.priority, r.status, r.category,
        r.group_id, r.open_date, r.close_date,
-       LTRIM(RTRIM(CONVERT(nvarchar(4000), r.summary))) AS resumo
+       LTRIM(RTRIM(CONVERT(nvarchar(4000), r.summary))) AS resumo,
+       r.resolve_date, r.assignee, r.log_agent, r.affected_rc
 INTO #P4V_Cand
 FROM dbo.call_req AS r
 WHERE r.open_date >= @InicioApuracaoEpoch  -- corte contratual pela abertura original
@@ -349,11 +164,16 @@ WHERE r.open_date >= @InicioApuracaoEpoch  -- corte contratual pela abertura ori
   AND (    r.group_id = @GrupoA2B
         OR EXISTS (SELECT 1 FROM dbo.act_log AS al
                    WHERE al.call_req_id = r.persid AND al.[type] = 'TR'
-                     AND CONVERT(nvarchar(4000), al.[description]) LIKE @PadraoTR))
+                     AND (   CONVERT(nvarchar(4000), al.[description]) LIKE @PadraoTR
+                          OR CONVERT(nvarchar(4000), al.[description]) LIKE @PadraoTRDe))
+        OR EXISTS (SELECT 1 FROM dbo.act_log AS al
+                   WHERE al.call_req_id = r.persid AND al.[type] = 'INIT'
+                     AND CONVERT(nvarchar(max), al.[description]) LIKE @PadraoCMD))
 UNION
 SELECT r.id, r.persid, r.ref_num, r.[type], r.priority, r.status, r.category,
        r.group_id, r.open_date, r.close_date,
-       LTRIM(RTRIM(CONVERT(nvarchar(4000), r.summary)))
+       LTRIM(RTRIM(CONVERT(nvarchar(4000), r.summary))),
+       r.resolve_date, r.assignee, r.log_agent, r.affected_rc
 FROM dbo.call_req AS r
 WHERE r.last_mod_dt >= @IniEpoch
   AND r.open_date >= @InicioApuracaoEpoch  -- corte contratual pela abertura original
@@ -395,6 +215,53 @@ WHERE g.grupo_para IS NOT NULL
 CREATE CLUSTERED INDEX IX_P4V_TR ON #P4V_TR (id, system_time, log_id);
 
 --------------------------------------------------------------------------------
+-- [2.1] Registro de criacao (act_log tipo INIT, o mais antigo) e a linha
+--       %GROUP= dele. A linha e lida inteira, do '%GROUP=' ate a quebra de
+--       linha (LF ou CR) ou o fim do texto, sem espacos nas pontas; so conta
+--       '%GROUP=' no inicio de uma linha. Automacao para o grupo = marca
+--       ""Criado via interface CMD."" + valor COMPLETO da primeira linha %GROUP=
+--       igual ao nome do grupo (cadastro, pelo UUID) + nenhuma outra linha
+--       %GROUP= com valor diferente (campos conflitantes nao provam o destino).
+--------------------------------------------------------------------------------
+IF OBJECT_ID('tempdb..#P4V_Init') IS NOT NULL DROP TABLE #P4V_Init;
+SELECT c.id, ini.log_id, ini.txt
+INTO #P4V_Init
+FROM #P4V_Cand AS c
+CROSS APPLY (
+    SELECT TOP (1) al.id AS log_id,
+           NCHAR(10) + REPLACE(CONVERT(nvarchar(max), al.[description]), NCHAR(13), NCHAR(10)) + NCHAR(10) AS txt
+    FROM dbo.act_log AS al
+    WHERE al.call_req_id = c.persid AND al.[type] = 'INIT'
+    ORDER BY al.system_time, al.id
+) AS ini;
+CREATE UNIQUE CLUSTERED INDEX IX_P4V_Init ON #P4V_Init (id);
+
+IF OBJECT_ID('tempdb..#P4V_Cmd') IS NOT NULL DROP TABLE #P4V_Cmd;
+SELECT
+    i.id,
+    i.log_id,
+    CASE WHEN CHARINDEX(@MarcaCMD, i.txt) > 0 THEN 1 ELSE 0 END AS criado_cmd,
+    CASE WHEN EXISTS (SELECT 1 FROM STRING_SPLIT(i.txt, NCHAR(10)) AS l
+                      WHERE LTRIM(RTRIM(l.value)) = N'%FROM_USERID=servicedesk') THEN 1 ELSE 0 END AS from_servicedesk,
+    g1.grupo_init,
+    -- Campos conflitantes: linhas %GROUP= com mais de um valor (sem espacos
+    -- nas pontas). Linhas repetidas com o MESMO valor nao sao conflito.
+    CASE WHEN gq.qtd_valores > 1 THEN 1 ELSE 0 END AS group_conflitante
+INTO #P4V_Cmd
+FROM #P4V_Init AS i
+CROSS APPLY (SELECT p = CHARINDEX(NCHAR(10) + N'%GROUP=', i.txt)) AS pg
+CROSS APPLY (
+    SELECT grupo_init = CASE WHEN pg.p > 0
+        THEN LTRIM(RTRIM(SUBSTRING(i.txt, pg.p + 8, CHARINDEX(NCHAR(10), i.txt, pg.p + 8) - (pg.p + 8)))) END
+) AS g1
+CROSS APPLY (
+    SELECT COUNT(DISTINCT LTRIM(RTRIM(SUBSTRING(l.value, 8, 4000)))) AS qtd_valores
+    FROM STRING_SPLIT(i.txt, NCHAR(10)) AS l
+    WHERE l.value LIKE N'[%]GROUP=%'
+) AS gq;
+CREATE UNIQUE CLUSTERED INDEX IX_P4V_Cmd ON #P4V_Cmd (id);
+
+--------------------------------------------------------------------------------
 -- [3] Grupo inicial, primeira entrada no grupo, grupo no fechamento e numero
 --     de entradas (eventos de movimentacao) no periodo.
 --     Grupo inicial = origem da primeira transferencia de grupo; sem
@@ -410,13 +277,23 @@ SELECT
     LTRIM(RTRIM(ga.last_name)) AS grupo_atual,
     ent.primeira_tr_epoch,
     ult.grupo_para AS grupo_ultima_transferencia_fechamento,
-    nent.entradas_periodo
+    nent.entradas_periodo,
+    prim.grupo_de AS primeira_origem,
+    prim.grupo_para AS primeiro_destino,
+    cmd.log_id AS init_log_id,
+    ISNULL(cmd.criado_cmd, 0) AS criado_cmd,
+    ISNULL(cmd.from_servicedesk, 0) AS from_servicedesk,
+    cmd.grupo_init,
+    CASE WHEN cmd.criado_cmd = 1 AND cmd.grupo_init = @GrupoA2BNome AND cmd.group_conflitante = 0
+         THEN 1 ELSE 0 END AS automacao_grupo
 INTO #P4V_Grupo
 FROM #P4V_Cand AS c
 LEFT JOIN dbo.ca_contact AS ga
     ON ga.contact_uuid = c.group_id
+LEFT JOIN #P4V_Cmd AS cmd
+    ON cmd.id = c.id
 OUTER APPLY (
-    SELECT TOP (1) t.grupo_de FROM #P4V_TR AS t WHERE t.id = c.id ORDER BY t.system_time, t.log_id
+    SELECT TOP (1) t.grupo_de, t.grupo_para FROM #P4V_TR AS t WHERE t.id = c.id ORDER BY t.system_time, t.log_id
 ) AS prim
 OUTER APPLY (
     SELECT MIN(t.system_time) AS primeira_tr_epoch
@@ -440,7 +317,7 @@ OUTER APPLY (
     SELECT COUNT(*) AS entradas_periodo
     FROM #P4V_TR AS t
     WHERE t.id = c.id AND t.grupo_para = @GrupoA2BNome AND t.grupo_de <> @GrupoA2BNome
-      AND t.system_time >= @JanelaIniEpoch AND t.system_time < @JanelaFimEpoch
+      AND t.system_time >= @IniEpoch AND t.system_time < @FimEpoch
 ) AS nent;
 CREATE UNIQUE CLUSTERED INDEX IX_P4V_Grupo ON #P4V_Grupo (id);
 
@@ -452,14 +329,16 @@ SELECT
     c.id,
     N'Registrado' AS populacao,
     pe.entrada_epoch AS evento_epoch,
-    CASE WHEN g.grupo_inicial = @GrupoA2BNome THEN N'Aberto no grupo'
+    CASE WHEN g.grupo_inicial = @GrupoA2BNome OR g.automacao_grupo = 1 THEN N'Aberto no grupo'
          ELSE N'Transferido para o grupo' END AS origem
 INTO #P4V_Evento
 FROM #P4V_Cand AS c
 JOIN #P4V_Grupo AS g
     ON g.id = c.id
 CROSS APPLY (
-    SELECT entrada_epoch = CASE WHEN g.grupo_inicial = @GrupoA2BNome THEN c.open_date
+    -- Automacao CMD para o grupo ou nascido no grupo: a abertura. Senao, a
+    -- primeira transferencia para o grupo (NULL = nunca entrou: nao registra).
+    SELECT entrada_epoch = CASE WHEN g.automacao_grupo = 1 OR g.grupo_inicial = @GrupoA2BNome THEN c.open_date
                                 ELSE g.primeira_tr_epoch END
 ) AS pe
 WHERE pe.entrada_epoch >= @IniEpoch
@@ -534,15 +413,52 @@ SELECT
     CONCAT(RIGHT(CONCAT(N'0', MONTH(ev.data_evento)), 2), N'/', YEAR(ev.data_evento)) AS [Competência (mês)],
     CASE WHEN DATEFROMPARTS(YEAR(ev.data_evento), MONTH(ev.data_evento), 1) < CONVERT(date, @InicioApuracaoProtect4)
               THEN N'Parcial: apuração começa em 25/11/2026'
-         WHEN DATEFROMPARTS(YEAR(ev.data_evento), MONTH(ev.data_evento), 1) < CONVERT(date, @JanelaInicio)
+         WHEN DATEFROMPARTS(YEAR(ev.data_evento), MONTH(ev.data_evento), 1) < CONVERT(date, @DataInicio)
               THEN N'Parcial: início fora do período carregado'
          WHEN DATEADD(MONTH, 1, DATEFROMPARTS(YEAR(ev.data_evento), MONTH(ev.data_evento), 1)) > @HojeBrasil
               THEN N'Em andamento'
-         WHEN DATEADD(MONTH, 1, DATEFROMPARTS(YEAR(ev.data_evento), MONTH(ev.data_evento), 1)) > CONVERT(date, @JanelaFim)
+         WHEN DATEADD(MONTH, 1, DATEFROMPARTS(YEAR(ev.data_evento), MONTH(ev.data_evento), 1)) > CONVERT(date, @DataFim)
               THEN N'Parcial: fim fora do período carregado'
          ELSE N'Completa' END AS [Situação da Competência],
     g.grupo_atual AS [Grupo Atual],
     ISNULL(g.entradas_periodo, 0) AS [Transferências para o grupo no período],
+    -- Colunas das tabelas de Registrados e Encerrados (mesma leitura das
+    -- tabelas do COI; ver powerbi/powerbi-query.md, ""Consolidado por Ciclo"").
+    ISNULL(ci_rc.resource_name, N'N/A') AS [Item de Configuração],
+    DATEADD(HOUR, -@HorasBrasilParaUTC, DATEADD(SECOND,
+        CASE WHEN g.automacao_grupo = 1 OR g.grupo_inicial = @GrupoA2BNome THEN c.open_date ELSE g.primeira_tr_epoch END, @Epoch)) AS [Data de Registro na Protect4],
+    DATEADD(HOUR, -@HorasBrasilParaUTC, DATEADD(SECOND, g.primeira_tr_epoch, @Epoch)) AS [Data da 1ª Transferência para a Protect4],
+    LTRIM(RTRIM(
+        CASE WHEN c.log_agent IS NULL THEN N'(sem registrador no chamado)'
+             WHEN ab.contact_uuid IS NULL THEN N'(UUID sem contato em ca_contact)'
+             WHEN ISNULL(ab.first_name, N'') <> N'' OR ISNULL(ab.last_name, N'') <> N''
+                 THEN CONCAT(ISNULL(ab.first_name, N''), N' ', ISNULL(ab.last_name, N''))
+             WHEN ISNULL(ab.userid, N'') <> N'' THEN ab.userid
+             ELSE N'(contato sem nome)' END)) AS [Aberto por],
+    CASE WHEN NULLIF(g.primeira_origem, N'') IS NULL THEN N'(origem não legível)' ELSE UPPER(g.primeira_origem) END AS [Origem da 1ª Transferência],
+    CASE WHEN g.primeiro_destino IS NULL THEN N'(sem evento de grupo)' ELSE UPPER(g.primeiro_destino) END AS [Destino da 1ª Transferência],
+    CASE WHEN g.automacao_grupo = 1 THEN N'Criado por automação'
+         WHEN g.grupo_inicial = @GrupoA2BNome THEN N'Criado no grupo'
+         WHEN g.primeira_tr_epoch IS NOT NULL THEN N'Transferido para o grupo'
+         ELSE N'(sem entrada no grupo)' END AS [Forma de Registro na Protect4],
+    CASE WHEN g.criado_cmd = 1 AND g.from_servicedesk = 1 THEN N'Interface CMD (servicedesk)'
+         WHEN g.criado_cmd = 1 THEN N'Interface CMD'
+         ELSE N'Não automatizado' END AS [Tipo de Automação],
+    CASE WHEN g.automacao_grupo = 1 AND g.primeira_origem IS NOT NULL AND g.grupo_inicial <> @GrupoA2BNome
+             THEN N'AUTOMACAO_CMD_GRUPO_ORIGEM_DIVERGENTE'
+         WHEN g.automacao_grupo = 1 THEN N'AUTOMACAO_CMD_GRUPO'
+         WHEN g.grupo_inicial = @GrupoA2BNome AND g.primeira_origem IS NULL THEN N'CRIADO_NO_GRUPO_SEM_TRANSFERENCIA'
+         WHEN g.grupo_inicial = @GrupoA2BNome THEN N'CRIADO_NO_GRUPO_CADEIA'
+         WHEN g.primeira_tr_epoch IS NOT NULL THEN N'TRANSFERIDO_PARA_GRUPO'
+         ELSE N'SEM_ENTRADA_NO_GRUPO' END AS [Código da Evidência],
+    CASE WHEN g.grupo_init IS NULL THEN N'(sem %GROUP= no INIT)' ELSE UPPER(g.grupo_init) END AS [Grupo Informado na Criação],
+    CASE WHEN c.resolve_date IS NULL THEN NULL
+         ELSE DATEADD(HOUR, -@HorasBrasilParaUTC, DATEADD(SECOND, c.resolve_date, @Epoch)) END AS [Data de Resolução],
+    LTRIM(RTRIM(
+        CASE WHEN ISNULL(resp.first_name, N'') <> N'' OR ISNULL(resp.last_name, N'') <> N''
+                 THEN CONCAT(ISNULL(resp.first_name, N''), N' ', ISNULL(resp.last_name, N''))
+             WHEN ISNULL(resp.userid, N'') <> N'' THEN resp.userid
+             ELSE N'N/A' END)) AS [Responsável],
     -- Auxiliar: dia (Brasilia, AAAAMMDD) de cada entrada no grupo por
     -- transferencia, em toda a vida do chamado, separados por '|'. O modelo
     -- usa esta lista para contar as entradas na janela de 12 ciclos do painel,
@@ -563,6 +479,12 @@ LEFT JOIN dbo.cr_stat AS st
     ON st.code = c.status
 LEFT JOIN dbo.prob_ctg AS pc
     ON pc.persid = c.category
+LEFT JOIN dbo.ca_owned_resource AS ci_rc
+    ON ci_rc.own_resource_uuid = c.affected_rc
+LEFT JOIN dbo.ca_contact AS ab
+    ON ab.contact_uuid = c.log_agent
+LEFT JOIN dbo.ca_contact AS resp
+    ON resp.contact_uuid = c.assignee
 CROSS APPLY (
     SELECT data_evento = DATEADD(HOUR, -@HorasBrasilParaUTC, DATEADD(SECOND, e.evento_epoch, @Epoch))
 ) AS ev
@@ -574,17 +496,7 @@ CROSS APPLY (
 CROSS APPLY (SELECT inicio = ci.inicio, fim = DATEADD(MONTH, 1, ci.inicio)) AS cic
 ORDER BY e.populacao, ev.data_evento, c.ref_num;
 ",
-            // ---- Particao (atualizacao incremental) --------------------------
-            // RangeStart e RangeEnd sao os parametros do Power BI (DateTime,
-            // horario de Brasilia). O Power BI troca os valores a cada particao;
-            // no Desktop, valem os valores dos parametros.
-            ParticaoInicio = RangeStart,
-            ParticaoFim = RangeEnd,
-            Consulta = Value.NativeQuery(Sql.Database("bdados-14r", "mdb"), SqlTexto, [Feriados = FeriadosJson, RangeStart = ParticaoInicio, RangeEnd = ParticaoFim], [EnableFolding = false]),
-            // O SQL ja filtra pela particao; este filtro, semiaberto e na mesma
-            // coluna (data ou data/hora), garante que nenhuma linha fique em duas
-            // particoes.
-            Resultado = Table.SelectRows(Consulta, each DateTime.From([#"Início do Ciclo"]) >= ParticaoInicio and DateTime.From([#"Início do Ciclo"]) < ParticaoFim)
+            Resultado = Value.NativeQuery(Sql.Database("bdados-14r", "mdb"), SqlTexto, null, [EnableFolding = false])
         in
             Resultado
 in

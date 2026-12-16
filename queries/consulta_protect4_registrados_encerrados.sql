@@ -23,17 +23,32 @@ SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
 -- sem contas tecnicas, sem Task Scheduler/SESUC, Zabbix ou Robo COI, sem filtro
 -- por log_agent). Qualquer conta, humana ou tecnica, entra pela mesma regra.
 --
---   REGISTRADO  o chamado entrou no grupo pela PRIMEIRA vez: aberto
---               diretamente no grupo (data = abertura) ou transferido para o
---               grupo (data = primeira transferencia de grupo para ele). Uma
---               linha por SDM; reentradas nunca geram novo registro. A data da
---               primeira entrada decide o ciclo (eixo do evento); o contrato e
---               decidido pela abertura original (condicao adicional): chamado
---               aberto antes de @InicioApuracaoProtect4 nunca entra aqui. Quem
---               abre o chamado nao precisa ser do grupo: aberto depois do corte
---               em outro nucleo e transferido para o grupo entra na primeira
---               entrada. Nao depende de o chamado continuar no grupo nem de ter
---               sido encerrado.
+--   REGISTRADO  o chamado entrou no grupo pela PRIMEIRA vez, por UMA destas
+--               formas (coluna Forma de Registro na Protect4):
+--                 Criado no grupo        aberto diretamente no grupo
+--                                        (data = abertura);
+--                 Criado por automacao   criado pela interface CMD com destino
+--                                        ao grupo (data = abertura): o registro
+--                                        de criacao (act_log tipo INIT) traz
+--                                        "Criado via interface CMD." e a linha
+--                                        %GROUP= com o nome COMPLETO do grupo
+--                                        (lido do cadastro pelo UUID abaixo).
+--                                        %FROM_USERID=servicedesk e so
+--                                        evidencia adicional (Tipo de
+--                                        Automacao), nao decide;
+--                 Transferido para o grupo  primeira transferencia de grupo
+--                                        para ele (data = essa transferencia).
+--               Uma linha por SDM; reentradas e logs repetidos nunca geram novo
+--               registro. Chamado que passa em mais de uma regra conta UMA vez:
+--               a automacao tem precedencia (Criado por automacao). CMD com
+--               destino a OUTRO grupo seguido de transferencia para este conta
+--               como transferencia. Log posterior que so menciona o grupo nao
+--               conta: vale apenas o INIT. A data da primeira entrada decide o
+--               ciclo (eixo do evento); o contrato e decidido pela abertura
+--               original (condicao adicional): chamado aberto antes de
+--               @InicioApuracaoProtect4 nunca entra aqui. Quem abre o chamado
+--               nao precisa ser do grupo. Nao depende de o chamado continuar no
+--               grupo nem de ter sido encerrado.
 --   ENCERRADO   close_date no periodo, status terminal (mesma lista, por
 --               codigo, das consultas de apuracao) e grupo NO FECHAMENTO = o
 --               grupo A2B (sem transferencia de grupo: nasceu e ficou; com
@@ -58,23 +73,20 @@ SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
 -- a ele no motor.
 DECLARE @DataInicio datetime2(0) = '2026-11-25 00:00:00';
 DECLARE @DataFim    datetime2(0) = '2026-12-25 00:00:00';
--- Particao da atualizacao incremental, em datas de evento (encerramento na
--- apuracao; registro ou encerramento na volumetria): NULL = consulta inteira.
-DECLARE @ParticaoInicio datetime2(0) = NULL;
-DECLARE @ParticaoFim    datetime2(0) = NULL;
 -- <<< PERIODO REFERENCIA ------------------------------------------------------
 
 -- >>> PERIODO POWER BI --------------------------------------------------------
 -- Periodo da consulta do Power BI. Comentado aqui; tools/gerar_powerbi_m.ps1
 -- tira o bloco PERIODO REFERENCIA acima e ativa este.
 /*
--- VARIANTE DE ARMAZENAMENTO (atualizacao incremental): TODOS os ciclos 25-24
--- desde @InicioApuracaoProtect4 (25/11/2026) ate o ciclo em andamento, sem
--- limite movel. O historico do contrato fica nas tabelas fisicas ocultas do
--- modelo ('Apuracao Particionada' e 'Volumetria Particionada'). A janela de
--- 12 ciclos que o painel MOSTRA nao e mais aplicada aqui: ela vem da tabela
--- Ciclo, e as tabelas calculadas Apuracao e Volumetria filtram o historico
--- por ela. Ver powerbi/powerbi-query.md, "Retencao".
+-- CARGA COMPLETA (sem atualizacao incremental, desde 15/12/2026): TODOS os
+-- ciclos 25-24 desde @InicioApuracaoProtect4 (25/11/2026) ate o ciclo em
+-- andamento, sem limite movel e sem truncamento. O historico do contrato fica
+-- nas tabelas fisicas ocultas do modelo ('Apuracao Historico' e 'Volumetria
+-- Historico'). Os ciclos que o painel MOSTRA (ate 12 ciclos fechados) nao sao
+-- decididos aqui: vem da tabela Ciclo, e as tabelas calculadas Apuracao e
+-- Volumetria filtram o historico por ela. Ver powerbi/powerbi-query.md,
+-- "Ciclos exibidos".
 DECLARE @HojeBrasilPbi date = CONVERT(date, DATEADD(HOUR, -3, SYSUTCDATETIME()));
 DECLARE @InicioCicloAtual date =
     CASE WHEN DAY(@HojeBrasilPbi) >= 25
@@ -84,22 +96,6 @@ DECLARE @InicioCicloAtual date =
 -- Inicio: o do contrato. O motor nunca vai antes de @InicioApuracaoProtect4.
 DECLARE @DataInicio datetime2(0) = '2026-11-25 00:00:00';
 DECLARE @DataFim    datetime2(0) = CONVERT(datetime2(0), DATEADD(MONTH, 1, @InicioCicloAtual));
--- Atualizacao incremental: o Power BI envia @RangeStart e @RangeEnd (horario
--- de Brasilia, intervalo semiaberto) para cada particao mensal. A particao e
--- pela coluna Início do Ciclo (sempre dia 25): cada particao tem um ciclo 25-24
--- inteiro. Os ciclos que comecam em [RangeStart, RangeEnd) sao os eventos de
--- [primeiro dia 25 >= RangeStart, primeiro dia 25 >= RangeEnd). Isso so
--- restringe o periodo acima; o corte contratual pela abertura original
--- continua valendo. Ver powerbi/powerbi-query.md.
--- COLUNA DA PARTICAO: Início do Ciclo
-DECLARE @RangeInicio datetime2(0) = CONVERT(datetime2(0), @RangeStart);
-DECLARE @RangeFim    datetime2(0) = CONVERT(datetime2(0), @RangeEnd);
-DECLARE @ParticaoInicio datetime2(0) = DATEADD(MONTH,
-    CASE WHEN @RangeInicio <= DATEFROMPARTS(YEAR(@RangeInicio), MONTH(@RangeInicio), 25) THEN 0 ELSE 1 END,
-    CONVERT(datetime2(0), DATEFROMPARTS(YEAR(@RangeInicio), MONTH(@RangeInicio), 25)));
-DECLARE @ParticaoFim    datetime2(0) = DATEADD(MONTH,
-    CASE WHEN @RangeFim <= DATEFROMPARTS(YEAR(@RangeFim), MONTH(@RangeFim), 25) THEN 0 ELSE 1 END,
-    CONVERT(datetime2(0), DATEFROMPARTS(YEAR(@RangeFim), MONTH(@RangeFim), 25)));
 */
 -- <<< PERIODO POWER BI --------------------------------------------------------
 
@@ -115,34 +111,29 @@ BEGIN
     RETURN;
 END;
 
--- Janela do painel, antes da particao: base dos rotulos de competencia e das
--- contagens "no periodo", que assim nao mudam de uma particao para outra.
-DECLARE @JanelaInicio datetime2(0) = @DataInicio;
-DECLARE @JanelaFim    datetime2(0) = @DataFim;
--- Particao (atualizacao incremental): so restringe as linhas pelo eixo da
--- particao. Particao fora da janela devolve zero linhas, com as mesmas colunas.
-IF @ParticaoInicio IS NOT NULL AND @ParticaoInicio > @DataInicio SET @DataInicio = @ParticaoInicio;
-IF @ParticaoFim    IS NOT NULL AND @ParticaoFim    < @DataFim    SET @DataFim    = @ParticaoFim;
-IF @DataFim < @DataInicio SET @DataFim = @DataInicio;
-
 DECLARE @HojeBrasil date = CONVERT(date, DATEADD(HOUR, -3, SYSUTCDATETIME()));
 DECLARE @HorasBrasilParaUTC int = 3;
 DECLARE @Epoch datetime2(0) = '1970-01-01 00:00:00';
 DECLARE @IniEpoch int = DATEDIFF(SECOND, @Epoch, DATEADD(HOUR, @HorasBrasilParaUTC, @DataInicio));
 DECLARE @FimEpoch int = DATEDIFF(SECOND, @Epoch, DATEADD(HOUR, @HorasBrasilParaUTC, @DataFim));
-DECLARE @JanelaIniEpoch int = DATEDIFF(SECOND, @Epoch, DATEADD(HOUR, @HorasBrasilParaUTC, @JanelaInicio));
-DECLARE @JanelaFimEpoch int = DATEDIFF(SECOND, @Epoch, DATEADD(HOUR, @HorasBrasilParaUTC, @JanelaFim));
 DECLARE @InicioApuracaoEpoch int = DATEDIFF(SECOND, @Epoch, DATEADD(HOUR, @HorasBrasilParaUTC, @InicioApuracaoProtect4));
 
 DECLARE @GrupoA2B     varbinary(16) = 0xCE4FDD26D5053545BF4A11332BB07485; -- Fornecedores - A2B
 DECLARE @GrupoA2BNome nvarchar(200) =
     (SELECT LTRIM(RTRIM(c.last_name)) FROM dbo.ca_contact AS c WHERE c.contact_uuid = @GrupoA2B);
 DECLARE @PadraoTR nvarchar(400) = N'%Transferir Grupo de %para ''' + @GrupoA2BNome + N'''%';
+DECLARE @PadraoTRDe nvarchar(400) = N'%Transferir Grupo de ''' + @GrupoA2BNome + N''' para %';
+-- Criacao pela interface CMD com destino ao grupo: o INIT traz a marca e a
+-- linha %GROUP=<nome completo do grupo>. O LIKE so pre-seleciona candidatos; a
+-- comparacao do valor COMPLETO da linha %GROUP= e feita no passo [2.1].
+DECLARE @MarcaCMD nvarchar(100) = N'Criado via interface CMD.';
+DECLARE @PadraoCMD nvarchar(400) = N'%Criado via interface CMD.%[%]GROUP=' + @GrupoA2BNome + N'%';
 
 --------------------------------------------------------------------------------
 -- [1] Candidatos: chamados que podem ter um evento (primeira entrada ou
 --     fechamento) no periodo. Sem filtro de tipo, conta ou categoria.
---     a) abertos no periodo, com grupo atual A2B ou alguma transferencia para ele;
+--     a) abertos no periodo, com grupo atual A2B, alguma transferencia para
+--        ou a partir dele, ou criados pela interface CMD com %GROUP= do grupo;
 --     b) alterados no periodo (last_mod_dt), com transferencia para o grupo
 --        A2B no periodo (primeira entrada por transferencia);
 --     c) fechados no periodo, com grupo atual A2B ou alguma transferencia para ele.
@@ -152,7 +143,8 @@ DECLARE @PadraoTR nvarchar(400) = N'%Transferir Grupo de %para ''' + @GrupoA2BNo
 IF OBJECT_ID('tempdb..#P4V_Cand') IS NOT NULL DROP TABLE #P4V_Cand;
 SELECT r.id, r.persid, r.ref_num, r.[type], r.priority, r.status, r.category,
        r.group_id, r.open_date, r.close_date,
-       LTRIM(RTRIM(CONVERT(nvarchar(4000), r.summary))) AS resumo
+       LTRIM(RTRIM(CONVERT(nvarchar(4000), r.summary))) AS resumo,
+       r.resolve_date, r.assignee, r.log_agent, r.affected_rc
 INTO #P4V_Cand
 FROM dbo.call_req AS r
 WHERE r.open_date >= @InicioApuracaoEpoch  -- corte contratual pela abertura original
@@ -163,11 +155,16 @@ WHERE r.open_date >= @InicioApuracaoEpoch  -- corte contratual pela abertura ori
   AND (    r.group_id = @GrupoA2B
         OR EXISTS (SELECT 1 FROM dbo.act_log AS al
                    WHERE al.call_req_id = r.persid AND al.[type] = 'TR'
-                     AND CONVERT(nvarchar(4000), al.[description]) LIKE @PadraoTR))
+                     AND (   CONVERT(nvarchar(4000), al.[description]) LIKE @PadraoTR
+                          OR CONVERT(nvarchar(4000), al.[description]) LIKE @PadraoTRDe))
+        OR EXISTS (SELECT 1 FROM dbo.act_log AS al
+                   WHERE al.call_req_id = r.persid AND al.[type] = 'INIT'
+                     AND CONVERT(nvarchar(max), al.[description]) LIKE @PadraoCMD))
 UNION
 SELECT r.id, r.persid, r.ref_num, r.[type], r.priority, r.status, r.category,
        r.group_id, r.open_date, r.close_date,
-       LTRIM(RTRIM(CONVERT(nvarchar(4000), r.summary)))
+       LTRIM(RTRIM(CONVERT(nvarchar(4000), r.summary))),
+       r.resolve_date, r.assignee, r.log_agent, r.affected_rc
 FROM dbo.call_req AS r
 WHERE r.last_mod_dt >= @IniEpoch
   AND r.open_date >= @InicioApuracaoEpoch  -- corte contratual pela abertura original
@@ -209,6 +206,53 @@ WHERE g.grupo_para IS NOT NULL
 CREATE CLUSTERED INDEX IX_P4V_TR ON #P4V_TR (id, system_time, log_id);
 
 --------------------------------------------------------------------------------
+-- [2.1] Registro de criacao (act_log tipo INIT, o mais antigo) e a linha
+--       %GROUP= dele. A linha e lida inteira, do '%GROUP=' ate a quebra de
+--       linha (LF ou CR) ou o fim do texto, sem espacos nas pontas; so conta
+--       '%GROUP=' no inicio de uma linha. Automacao para o grupo = marca
+--       "Criado via interface CMD." + valor COMPLETO da primeira linha %GROUP=
+--       igual ao nome do grupo (cadastro, pelo UUID) + nenhuma outra linha
+--       %GROUP= com valor diferente (campos conflitantes nao provam o destino).
+--------------------------------------------------------------------------------
+IF OBJECT_ID('tempdb..#P4V_Init') IS NOT NULL DROP TABLE #P4V_Init;
+SELECT c.id, ini.log_id, ini.txt
+INTO #P4V_Init
+FROM #P4V_Cand AS c
+CROSS APPLY (
+    SELECT TOP (1) al.id AS log_id,
+           NCHAR(10) + REPLACE(CONVERT(nvarchar(max), al.[description]), NCHAR(13), NCHAR(10)) + NCHAR(10) AS txt
+    FROM dbo.act_log AS al
+    WHERE al.call_req_id = c.persid AND al.[type] = 'INIT'
+    ORDER BY al.system_time, al.id
+) AS ini;
+CREATE UNIQUE CLUSTERED INDEX IX_P4V_Init ON #P4V_Init (id);
+
+IF OBJECT_ID('tempdb..#P4V_Cmd') IS NOT NULL DROP TABLE #P4V_Cmd;
+SELECT
+    i.id,
+    i.log_id,
+    CASE WHEN CHARINDEX(@MarcaCMD, i.txt) > 0 THEN 1 ELSE 0 END AS criado_cmd,
+    CASE WHEN EXISTS (SELECT 1 FROM STRING_SPLIT(i.txt, NCHAR(10)) AS l
+                      WHERE LTRIM(RTRIM(l.value)) = N'%FROM_USERID=servicedesk') THEN 1 ELSE 0 END AS from_servicedesk,
+    g1.grupo_init,
+    -- Campos conflitantes: linhas %GROUP= com mais de um valor (sem espacos
+    -- nas pontas). Linhas repetidas com o MESMO valor nao sao conflito.
+    CASE WHEN gq.qtd_valores > 1 THEN 1 ELSE 0 END AS group_conflitante
+INTO #P4V_Cmd
+FROM #P4V_Init AS i
+CROSS APPLY (SELECT p = CHARINDEX(NCHAR(10) + N'%GROUP=', i.txt)) AS pg
+CROSS APPLY (
+    SELECT grupo_init = CASE WHEN pg.p > 0
+        THEN LTRIM(RTRIM(SUBSTRING(i.txt, pg.p + 8, CHARINDEX(NCHAR(10), i.txt, pg.p + 8) - (pg.p + 8)))) END
+) AS g1
+CROSS APPLY (
+    SELECT COUNT(DISTINCT LTRIM(RTRIM(SUBSTRING(l.value, 8, 4000)))) AS qtd_valores
+    FROM STRING_SPLIT(i.txt, NCHAR(10)) AS l
+    WHERE l.value LIKE N'[%]GROUP=%'
+) AS gq;
+CREATE UNIQUE CLUSTERED INDEX IX_P4V_Cmd ON #P4V_Cmd (id);
+
+--------------------------------------------------------------------------------
 -- [3] Grupo inicial, primeira entrada no grupo, grupo no fechamento e numero
 --     de entradas (eventos de movimentacao) no periodo.
 --     Grupo inicial = origem da primeira transferencia de grupo; sem
@@ -224,13 +268,23 @@ SELECT
     LTRIM(RTRIM(ga.last_name)) AS grupo_atual,
     ent.primeira_tr_epoch,
     ult.grupo_para AS grupo_ultima_transferencia_fechamento,
-    nent.entradas_periodo
+    nent.entradas_periodo,
+    prim.grupo_de AS primeira_origem,
+    prim.grupo_para AS primeiro_destino,
+    cmd.log_id AS init_log_id,
+    ISNULL(cmd.criado_cmd, 0) AS criado_cmd,
+    ISNULL(cmd.from_servicedesk, 0) AS from_servicedesk,
+    cmd.grupo_init,
+    CASE WHEN cmd.criado_cmd = 1 AND cmd.grupo_init = @GrupoA2BNome AND cmd.group_conflitante = 0
+         THEN 1 ELSE 0 END AS automacao_grupo
 INTO #P4V_Grupo
 FROM #P4V_Cand AS c
 LEFT JOIN dbo.ca_contact AS ga
     ON ga.contact_uuid = c.group_id
+LEFT JOIN #P4V_Cmd AS cmd
+    ON cmd.id = c.id
 OUTER APPLY (
-    SELECT TOP (1) t.grupo_de FROM #P4V_TR AS t WHERE t.id = c.id ORDER BY t.system_time, t.log_id
+    SELECT TOP (1) t.grupo_de, t.grupo_para FROM #P4V_TR AS t WHERE t.id = c.id ORDER BY t.system_time, t.log_id
 ) AS prim
 OUTER APPLY (
     SELECT MIN(t.system_time) AS primeira_tr_epoch
@@ -254,7 +308,7 @@ OUTER APPLY (
     SELECT COUNT(*) AS entradas_periodo
     FROM #P4V_TR AS t
     WHERE t.id = c.id AND t.grupo_para = @GrupoA2BNome AND t.grupo_de <> @GrupoA2BNome
-      AND t.system_time >= @JanelaIniEpoch AND t.system_time < @JanelaFimEpoch
+      AND t.system_time >= @IniEpoch AND t.system_time < @FimEpoch
 ) AS nent;
 CREATE UNIQUE CLUSTERED INDEX IX_P4V_Grupo ON #P4V_Grupo (id);
 
@@ -266,14 +320,16 @@ SELECT
     c.id,
     N'Registrado' AS populacao,
     pe.entrada_epoch AS evento_epoch,
-    CASE WHEN g.grupo_inicial = @GrupoA2BNome THEN N'Aberto no grupo'
+    CASE WHEN g.grupo_inicial = @GrupoA2BNome OR g.automacao_grupo = 1 THEN N'Aberto no grupo'
          ELSE N'Transferido para o grupo' END AS origem
 INTO #P4V_Evento
 FROM #P4V_Cand AS c
 JOIN #P4V_Grupo AS g
     ON g.id = c.id
 CROSS APPLY (
-    SELECT entrada_epoch = CASE WHEN g.grupo_inicial = @GrupoA2BNome THEN c.open_date
+    -- Automacao CMD para o grupo ou nascido no grupo: a abertura. Senao, a
+    -- primeira transferencia para o grupo (NULL = nunca entrou: nao registra).
+    SELECT entrada_epoch = CASE WHEN g.automacao_grupo = 1 OR g.grupo_inicial = @GrupoA2BNome THEN c.open_date
                                 ELSE g.primeira_tr_epoch END
 ) AS pe
 WHERE pe.entrada_epoch >= @IniEpoch
@@ -348,15 +404,52 @@ SELECT
     CONCAT(RIGHT(CONCAT(N'0', MONTH(ev.data_evento)), 2), N'/', YEAR(ev.data_evento)) AS [Competência (mês)],
     CASE WHEN DATEFROMPARTS(YEAR(ev.data_evento), MONTH(ev.data_evento), 1) < CONVERT(date, @InicioApuracaoProtect4)
               THEN N'Parcial: apuração começa em 25/11/2026'
-         WHEN DATEFROMPARTS(YEAR(ev.data_evento), MONTH(ev.data_evento), 1) < CONVERT(date, @JanelaInicio)
+         WHEN DATEFROMPARTS(YEAR(ev.data_evento), MONTH(ev.data_evento), 1) < CONVERT(date, @DataInicio)
               THEN N'Parcial: início fora do período carregado'
          WHEN DATEADD(MONTH, 1, DATEFROMPARTS(YEAR(ev.data_evento), MONTH(ev.data_evento), 1)) > @HojeBrasil
               THEN N'Em andamento'
-         WHEN DATEADD(MONTH, 1, DATEFROMPARTS(YEAR(ev.data_evento), MONTH(ev.data_evento), 1)) > CONVERT(date, @JanelaFim)
+         WHEN DATEADD(MONTH, 1, DATEFROMPARTS(YEAR(ev.data_evento), MONTH(ev.data_evento), 1)) > CONVERT(date, @DataFim)
               THEN N'Parcial: fim fora do período carregado'
          ELSE N'Completa' END AS [Situação da Competência],
     g.grupo_atual AS [Grupo Atual],
     ISNULL(g.entradas_periodo, 0) AS [Transferências para o grupo no período],
+    -- Colunas das tabelas de Registrados e Encerrados (mesma leitura das
+    -- tabelas do COI; ver powerbi/powerbi-query.md, "Consolidado por Ciclo").
+    ISNULL(ci_rc.resource_name, N'N/A') AS [Item de Configuração],
+    DATEADD(HOUR, -@HorasBrasilParaUTC, DATEADD(SECOND,
+        CASE WHEN g.automacao_grupo = 1 OR g.grupo_inicial = @GrupoA2BNome THEN c.open_date ELSE g.primeira_tr_epoch END, @Epoch)) AS [Data de Registro na Protect4],
+    DATEADD(HOUR, -@HorasBrasilParaUTC, DATEADD(SECOND, g.primeira_tr_epoch, @Epoch)) AS [Data da 1ª Transferência para a Protect4],
+    LTRIM(RTRIM(
+        CASE WHEN c.log_agent IS NULL THEN N'(sem registrador no chamado)'
+             WHEN ab.contact_uuid IS NULL THEN N'(UUID sem contato em ca_contact)'
+             WHEN ISNULL(ab.first_name, N'') <> N'' OR ISNULL(ab.last_name, N'') <> N''
+                 THEN CONCAT(ISNULL(ab.first_name, N''), N' ', ISNULL(ab.last_name, N''))
+             WHEN ISNULL(ab.userid, N'') <> N'' THEN ab.userid
+             ELSE N'(contato sem nome)' END)) AS [Aberto por],
+    CASE WHEN NULLIF(g.primeira_origem, N'') IS NULL THEN N'(origem não legível)' ELSE UPPER(g.primeira_origem) END AS [Origem da 1ª Transferência],
+    CASE WHEN g.primeiro_destino IS NULL THEN N'(sem evento de grupo)' ELSE UPPER(g.primeiro_destino) END AS [Destino da 1ª Transferência],
+    CASE WHEN g.automacao_grupo = 1 THEN N'Criado por automação'
+         WHEN g.grupo_inicial = @GrupoA2BNome THEN N'Criado no grupo'
+         WHEN g.primeira_tr_epoch IS NOT NULL THEN N'Transferido para o grupo'
+         ELSE N'(sem entrada no grupo)' END AS [Forma de Registro na Protect4],
+    CASE WHEN g.criado_cmd = 1 AND g.from_servicedesk = 1 THEN N'Interface CMD (servicedesk)'
+         WHEN g.criado_cmd = 1 THEN N'Interface CMD'
+         ELSE N'Não automatizado' END AS [Tipo de Automação],
+    CASE WHEN g.automacao_grupo = 1 AND g.primeira_origem IS NOT NULL AND g.grupo_inicial <> @GrupoA2BNome
+             THEN N'AUTOMACAO_CMD_GRUPO_ORIGEM_DIVERGENTE'
+         WHEN g.automacao_grupo = 1 THEN N'AUTOMACAO_CMD_GRUPO'
+         WHEN g.grupo_inicial = @GrupoA2BNome AND g.primeira_origem IS NULL THEN N'CRIADO_NO_GRUPO_SEM_TRANSFERENCIA'
+         WHEN g.grupo_inicial = @GrupoA2BNome THEN N'CRIADO_NO_GRUPO_CADEIA'
+         WHEN g.primeira_tr_epoch IS NOT NULL THEN N'TRANSFERIDO_PARA_GRUPO'
+         ELSE N'SEM_ENTRADA_NO_GRUPO' END AS [Código da Evidência],
+    CASE WHEN g.grupo_init IS NULL THEN N'(sem %GROUP= no INIT)' ELSE UPPER(g.grupo_init) END AS [Grupo Informado na Criação],
+    CASE WHEN c.resolve_date IS NULL THEN NULL
+         ELSE DATEADD(HOUR, -@HorasBrasilParaUTC, DATEADD(SECOND, c.resolve_date, @Epoch)) END AS [Data de Resolução],
+    LTRIM(RTRIM(
+        CASE WHEN ISNULL(resp.first_name, N'') <> N'' OR ISNULL(resp.last_name, N'') <> N''
+                 THEN CONCAT(ISNULL(resp.first_name, N''), N' ', ISNULL(resp.last_name, N''))
+             WHEN ISNULL(resp.userid, N'') <> N'' THEN resp.userid
+             ELSE N'N/A' END)) AS [Responsável],
     -- Auxiliar: dia (Brasilia, AAAAMMDD) de cada entrada no grupo por
     -- transferencia, em toda a vida do chamado, separados por '|'. O modelo
     -- usa esta lista para contar as entradas na janela de 12 ciclos do painel,
@@ -377,6 +470,12 @@ LEFT JOIN dbo.cr_stat AS st
     ON st.code = c.status
 LEFT JOIN dbo.prob_ctg AS pc
     ON pc.persid = c.category
+LEFT JOIN dbo.ca_owned_resource AS ci_rc
+    ON ci_rc.own_resource_uuid = c.affected_rc
+LEFT JOIN dbo.ca_contact AS ab
+    ON ab.contact_uuid = c.log_agent
+LEFT JOIN dbo.ca_contact AS resp
+    ON resp.contact_uuid = c.assignee
 CROSS APPLY (
     SELECT data_evento = DATEADD(HOUR, -@HorasBrasilParaUTC, DATEADD(SECOND, e.evento_epoch, @Epoch))
 ) AS ev

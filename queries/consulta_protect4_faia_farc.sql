@@ -76,10 +76,6 @@ DECLARE @DataFim    datetime2(0) = '2026-12-25 00:00:00';
 --   N'FECHAMENTO' = Data/Hora Fechamento (call_req.close_date)
 --   N'RESOLUCAO'  = Data/Hora Resolucao  (call_req.resolve_date)
 DECLARE @DataReferencia nvarchar(20) = N'FECHAMENTO';
--- Particao da atualizacao incremental, em datas de evento (encerramento na
--- apuracao; registro ou encerramento na volumetria): NULL = consulta inteira.
-DECLARE @ParticaoInicio datetime2(0) = NULL;
-DECLARE @ParticaoFim    datetime2(0) = NULL;
 -- <<< PERIODO REFERENCIA ------------------------------------------------------
 
 -- >>> PERIODO POWER BI --------------------------------------------------------
@@ -87,13 +83,14 @@ DECLARE @ParticaoFim    datetime2(0) = NULL;
 -- Aqui fica comentado e nao e executado: tools/gerar_powerbi_m.ps1 tira o
 -- bloco PERIODO REFERENCIA acima e ativa este.
 /*
--- VARIANTE DE ARMAZENAMENTO (atualizacao incremental): TODOS os ciclos 25-24
--- desde @InicioApuracaoProtect4 (25/11/2026) ate o ciclo em andamento, sem
--- limite movel. O historico do contrato fica nas tabelas fisicas ocultas do
--- modelo ('Apuracao Particionada' e 'Volumetria Particionada'). A janela de
--- 12 ciclos que o painel MOSTRA nao e mais aplicada aqui: ela vem da tabela
--- Ciclo, e as tabelas calculadas Apuracao e Volumetria filtram o historico
--- por ela. Ver powerbi/powerbi-query.md, "Retencao".
+-- CARGA COMPLETA (sem atualizacao incremental, desde 15/12/2026): TODOS os
+-- ciclos 25-24 desde @InicioApuracaoProtect4 (25/11/2026) ate o ciclo em
+-- andamento, sem limite movel e sem truncamento. O historico do contrato fica
+-- nas tabelas fisicas ocultas do modelo ('Apuracao Historico' e 'Volumetria
+-- Historico'). Os ciclos que o painel MOSTRA (ate 12 ciclos fechados) nao sao
+-- decididos aqui: vem da tabela Ciclo, e as tabelas calculadas Apuracao e
+-- Volumetria filtram o historico por ela. Ver powerbi/powerbi-query.md,
+-- "Ciclos exibidos".
 
 DECLARE @DataReferencia nvarchar(20) = N'FECHAMENTO';
 
@@ -109,22 +106,6 @@ DECLARE @InicioCicloAtual date =
 -- Inicio: o do contrato. O motor nunca vai antes de @InicioApuracaoProtect4.
 DECLARE @DataInicio datetime2(0) = '2026-11-25 00:00:00';
 DECLARE @DataFim    datetime2(0) = CONVERT(datetime2(0), DATEADD(MONTH, 1, @InicioCicloAtual));
--- Atualizacao incremental: o Power BI envia @RangeStart e @RangeEnd (horario
--- de Brasilia, intervalo semiaberto) para cada particao mensal. A particao e
--- pela coluna Início do Ciclo (sempre dia 25): cada particao tem um ciclo 25-24
--- inteiro. Os ciclos que comecam em [RangeStart, RangeEnd) sao os eventos de
--- [primeiro dia 25 >= RangeStart, primeiro dia 25 >= RangeEnd). Isso so
--- restringe o periodo acima; o corte contratual pela abertura original
--- continua valendo. Ver powerbi/powerbi-query.md.
--- COLUNA DA PARTICAO: Início do Ciclo
-DECLARE @RangeInicio datetime2(0) = CONVERT(datetime2(0), @RangeStart);
-DECLARE @RangeFim    datetime2(0) = CONVERT(datetime2(0), @RangeEnd);
-DECLARE @ParticaoInicio datetime2(0) = DATEADD(MONTH,
-    CASE WHEN @RangeInicio <= DATEFROMPARTS(YEAR(@RangeInicio), MONTH(@RangeInicio), 25) THEN 0 ELSE 1 END,
-    CONVERT(datetime2(0), DATEFROMPARTS(YEAR(@RangeInicio), MONTH(@RangeInicio), 25)));
-DECLARE @ParticaoFim    datetime2(0) = DATEADD(MONTH,
-    CASE WHEN @RangeFim <= DATEFROMPARTS(YEAR(@RangeFim), MONTH(@RangeFim), 25) THEN 0 ELSE 1 END,
-    CONVERT(datetime2(0), DATEFROMPARTS(YEAR(@RangeFim), MONTH(@RangeFim), 25)));
 */
 -- <<< PERIODO POWER BI --------------------------------------------------------
 
@@ -153,16 +134,6 @@ BEGIN
     RAISERROR(N'Período sem nenhum dia a partir de @InicioApuracaoProtect4.', 16, 1);
     RETURN;
 END;
-
--- Janela do painel, antes da particao: base dos rotulos de competencia e das
--- contagens "no periodo", que assim nao mudam de uma particao para outra.
-DECLARE @JanelaInicio datetime2(0) = @DataInicio;
-DECLARE @JanelaFim    datetime2(0) = @DataFim;
--- Particao (atualizacao incremental): so restringe as linhas pelo eixo da
--- particao. Particao fora da janela devolve zero linhas, com as mesmas colunas.
-IF @ParticaoInicio IS NOT NULL AND @ParticaoInicio > @DataInicio SET @DataInicio = @ParticaoInicio;
-IF @ParticaoFim    IS NOT NULL AND @ParticaoFim    < @DataFim    SET @DataFim    = @ParticaoFim;
-IF @DataFim < @DataInicio SET @DataFim = @DataInicio;
 
 DECLARE @HojeBrasil date = CONVERT(date, DATEADD(HOUR, -3, SYSUTCDATETIME()));
 DECLARE @HorasBrasilParaUTC int = 3;
@@ -214,20 +185,67 @@ VALUES
     (N'Solicitação', 3, 28800,   86400, N'Horário TCU', 0.4, 0.2),  --  8 h   /  24 h
     (N'Solicitação', 4, 43200,  648000, N'Horário TCU', 0.4, 0.2),  -- 12 h   / 180 h
     (N'Solicitação', 5, 86400, 1296000, N'Horário TCU', 0.4, 0.2);  -- 24 h   / 360 h
+-- >>> CALENDARIO PADRAO (execucao avulsa) ------------------------------------
+-- Copia do calendario FeriadosTCU (powerbi/FeriadosTCU.m), gerada por
+-- tools/atualizar_calendario_sql.ps1. NAO edite as datas aqui: altere a
+-- consulta FeriadosTCU e rode o script. Serve so para o arquivo rodar sozinho
+-- no SQL Server (SSMS). O Power BI e o tools/executar_consulta.ps1 REMOVEM este
+-- bloco e enviam @Feriados como parametro: o calendario do PBIX substitui este,
+-- nunca soma. Formato: MM-DD = feriado fixo (todo ano); AAAA-MM-DD = data unica.
+DECLARE @Feriados nvarchar(max) = N'[
+  {"data":"01-01","descricao":"Feriado fixo"},
+  {"data":"04-21","descricao":"Feriado fixo"},
+  {"data":"05-01","descricao":"Feriado fixo"},
+  {"data":"09-07","descricao":"Feriado fixo"},
+  {"data":"10-12","descricao":"Feriado fixo"},
+  {"data":"11-02","descricao":"Feriado fixo"},
+  {"data":"11-15","descricao":"Feriado fixo"},
+  {"data":"11-20","descricao":"Feriado fixo"},
+  {"data":"12-25","descricao":"Feriado fixo"},
+  {"data":"2025-03-03","descricao":"Feriado móvel/diferenciado ou ponto facultativo"},
+  {"data":"2025-03-04","descricao":"Feriado móvel/diferenciado ou ponto facultativo"},
+  {"data":"2025-03-05","descricao":"Feriado móvel/diferenciado ou ponto facultativo"},
+  {"data":"2025-04-17","descricao":"Feriado móvel/diferenciado ou ponto facultativo"},
+  {"data":"2025-04-18","descricao":"Feriado móvel/diferenciado ou ponto facultativo"},
+  {"data":"2025-05-02","descricao":"Feriado móvel/diferenciado ou ponto facultativo"},
+  {"data":"2025-06-19","descricao":"Feriado móvel/diferenciado ou ponto facultativo"},
+  {"data":"2025-06-20","descricao":"Feriado móvel/diferenciado ou ponto facultativo"},
+  {"data":"2025-10-27","descricao":"Feriado móvel/diferenciado ou ponto facultativo"},
+  {"data":"2025-11-21","descricao":"Feriado móvel/diferenciado ou ponto facultativo"},
+  {"data":"2025-12-24","descricao":"Feriado móvel/diferenciado ou ponto facultativo"},
+  {"data":"2025-12-26","descricao":"Feriado móvel/diferenciado ou ponto facultativo"},
+  {"data":"2025-12-31","descricao":"Feriado móvel/diferenciado ou ponto facultativo"},
+  {"data":"2026-01-02","descricao":"Feriado móvel/diferenciado ou ponto facultativo"},
+  {"data":"2026-02-16","descricao":"Feriado móvel/diferenciado ou ponto facultativo"},
+  {"data":"2026-02-17","descricao":"Feriado móvel/diferenciado ou ponto facultativo"},
+  {"data":"2026-02-18","descricao":"Feriado móvel/diferenciado ou ponto facultativo"},
+  {"data":"2026-04-02","descricao":"Feriado móvel/diferenciado ou ponto facultativo"},
+  {"data":"2026-04-03","descricao":"Feriado móvel/diferenciado ou ponto facultativo"},
+  {"data":"2026-04-20","descricao":"Feriado móvel/diferenciado ou ponto facultativo"},
+  {"data":"2026-06-04","descricao":"Feriado móvel/diferenciado ou ponto facultativo"},
+  {"data":"2026-06-05","descricao":"Feriado móvel/diferenciado ou ponto facultativo"},
+  {"data":"2026-06-29","descricao":"Feriado móvel/diferenciado ou ponto facultativo"},
+  {"data":"2026-10-28","descricao":"Feriado móvel/diferenciado ou ponto facultativo"},
+  {"data":"2026-12-24","descricao":"Feriado móvel/diferenciado ou ponto facultativo"},
+  {"data":"2026-12-31","descricao":"Feriado móvel/diferenciado ou ponto facultativo"}
+]';
+-- <<< CALENDARIO PADRAO -------------------------------------------------------
+
 --------------------------------------------------------------------------------
 -- [2] Feriados e pontos facultativos: datas fora do Horario TCU (dias nao
 --     uteis).
 --
--- A lista de feriados NAO fica mais neste arquivo. Ela vem do arquivo de
--- feriados (docs/feriados.txt; no Power BI, a copia no SharePoint), o mesmo
--- calendario do TCU da Virtual TI, Decision, A2B e Protect4, pelo parametro @Feriados
--- (JSON):
+-- A lista de feriados vem da consulta FeriadosTCU do PBIX (versionada em
+-- powerbi/FeriadosTCU.m), o mesmo calendario do TCU da Virtual TI, Decision,
+-- A2B e Protect4, pelo parametro @Feriados (JSON). Executado sozinho (SSMS),
+-- vale a copia do bloco CALENDARIO PADRAO acima, que o Power BI e o
+-- tools/executar_consulta.ps1 removem antes de enviar o parametro:
 --   [{"data":"12-25","descricao":"Natal"},{"data":"2026-04-03","descricao":"..."}]
 --   MM-DD      = feriado fixo, vale todo ano;
 --   AAAA-MM-DD = data unica (feriado movel ou ponto facultativo).
--- Quem preenche @Feriados: tools/executar_consulta.ps1 (consultas de queries/)
--- e o codigo M de powerbi/*.m (Power BI). Sem @Feriados a consulta nem compila;
--- lista vazia, JSON ou data invalida param com erro: nunca se calcula com zero
+-- Quem preenche @Feriados: o bloco CALENDARIO PADRAO (execucao avulsa),
+-- tools/executar_consulta.ps1 ou o codigo M de powerbi/*.m (Power BI). Lista
+-- vazia, JSON ou data invalida param com erro: nunca se calcula com zero
 -- feriados. Data repetida entra uma vez.
 --------------------------------------------------------------------------------
 IF OBJECT_ID('tempdb..#P4_FeriadoEntrada') IS NOT NULL DROP TABLE #P4_FeriadoEntrada;
@@ -238,7 +256,7 @@ IF ISJSON(@Feriados) = 1
     FROM OPENJSON(@Feriados) WITH (data nvarchar(100) '$.data', descricao nvarchar(200) '$.descricao') AS j;
 IF ISNULL(ISJSON(@Feriados), 0) = 0 OR NOT EXISTS (SELECT 1 FROM #P4_FeriadoEntrada)
 BEGIN
-    ;THROW 50001, N'Feriados: @Feriados vazio ou invalido. Execute pelo tools/executar_consulta.ps1 (queries/) ou pelo Power BI (powerbi/*.m).', 1;
+    ;THROW 50001, N'Feriados: @Feriados vazio ou invalido. Confira o bloco CALENDARIO PADRAO ou a consulta FeriadosTCU do PBIX.', 1;
 END;
 IF EXISTS (
     SELECT 1
@@ -1197,11 +1215,11 @@ SELECT
     CONCAT(RIGHT(CONCAT(N'0', MONTH(rf.ref)), 2), N'/', YEAR(rf.ref)) AS [Competência (mês)],
     CASE WHEN DATEFROMPARTS(YEAR(rf.ref), MONTH(rf.ref), 1) < CONVERT(date, @InicioApuracaoProtect4)
               THEN N'Parcial: apuração começa em 25/11/2026'
-         WHEN DATEFROMPARTS(YEAR(rf.ref), MONTH(rf.ref), 1) < CONVERT(date, @JanelaInicio)
+         WHEN DATEFROMPARTS(YEAR(rf.ref), MONTH(rf.ref), 1) < CONVERT(date, @DataInicio)
               THEN N'Parcial: início fora do período carregado'
          WHEN DATEADD(MONTH, 1, DATEFROMPARTS(YEAR(rf.ref), MONTH(rf.ref), 1)) > @HojeBrasil
               THEN N'Em andamento'
-         WHEN DATEADD(MONTH, 1, DATEFROMPARTS(YEAR(rf.ref), MONTH(rf.ref), 1)) > CONVERT(date, @JanelaFim)
+         WHEN DATEADD(MONTH, 1, DATEFROMPARTS(YEAR(rf.ref), MONTH(rf.ref), 1)) > CONVERT(date, @DataFim)
               THEN N'Parcial: fim fora do período carregado'
          ELSE N'Completa' END AS [Situação da Competência],
     m.prioridade AS [Prioridade (número)],
